@@ -6,6 +6,13 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_verify:
+        description: 'Skip multi-OS verify tests and package directly'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -13,6 +20,7 @@ permissions:
 jobs:
   verify:
     name: Type-check, Lint, Unit & DOM Regression (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.skip_verify != true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -66,8 +74,14 @@ jobs:
 
   package:
     name: Package Installer (${{ matrix.target }})
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify]
+    if: >-
+      always() &&
+      !cancelled() &&
+      (
+        (startsWith(github.ref, 'refs/tags/v') && needs.verify.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && (needs.verify.result == 'success' || (inputs.skip_verify == true && needs.verify.result == 'skipped')))
+      )
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -84,17 +98,28 @@ jobs:
             cmd: pnpm package:linux
     steps:
       - uses: actions/checkout@v4
+
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'pnpm'
-      - run: pnpm install --frozen-lockfile || pnpm install
-      - run: pnpm fetch:binaries
-      - run: ${{ matrix.cmd }}
-      - uses: actions/upload-artifact@v4
+
+      - name: Install rpmbuild for Linux RPM packaging
+        if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Build and package installer
+        run: ${{ matrix.cmd }}
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: supercodex-studio-${{ matrix.target }}
           path: |
@@ -104,4 +129,45 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.rpm
-          if-no-files-found: warn
+            release/*.blockmap
+            release/latest*.yml
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [package]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all packaged artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: supercodex-studio-*
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Publish installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          shopt -s nullglob
+          FILES=(release-artifacts/*)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No release artifacts found to publish."
+            exit 1
+          fi
+          ls -lh "${FILES[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            EXTRA_ARGS=()
+            if [[ "$TAG" == *-* ]]; then
+              EXTRA_ARGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "${FILES[@]}" \
+              --title "SuperCodex Studio ${TAG}" \
+              --generate-notes \
+              "${EXTRA_ARGS[@]}"
+          fi
