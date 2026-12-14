@@ -1,0 +1,77 @@
+# Dependencies & caches
+node_modules/
+.pnpm-store/
+.eslintcache
+.cache/
+.vite/
+.parcel-cache/
+*.tsbuildinfo
+
+# Build & package outputs
+out/
+dist/
+build-output/
+release/
+*.dmg
+*.zip
+*.exe
+*.msi
+*.AppImage
+*.deb
+*.rpm
+*.snap
+*.blockmap
+
+# Downloaded native binaries & generated runtime notices
+resources/bin/
+resources/notices/
+
+# Runtime state, credentials & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+secrets.vault.json
+webcodex-user-token
+webcodex.env
+runner.toml
+userData/
+local-user-data/
+
+# Test results, reports & coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+.playwright-mcp/
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+tmp/
+temp/
+
+# OS & editor artifacts
+.DS_Store
+**/.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

@@ -1,0 +1,107 @@
+name: CI & Cross-Platform Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Type-check, Lint, Unit & DOM Regression (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Fetch and verify pinned native binaries
+        run: pnpm fetch:binaries
+
+      - name: Generate third-party legal notices
+        run: pnpm generate:notices
+
+      - name: Type-check & lint
+        run: |
+          pnpm type-check
+          pnpm lint
+
+      - name: Run L1 unit tests
+        run: pnpm test:unit
+
+      - name: Build Electron bundles
+        run: pnpm build
+
+      - name: Run L2 headless Chrome DOM tests (Ubuntu/macOS)
+        if: runner.os != 'Windows'
+        env:
+          CHROME_NO_SANDBOX: '1'
+        run: pnpm test:dom
+
+      - name: Run L3 Electron E2E tests (macOS/Linux xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum pnpm test:e2e
+
+      - name: Run L3 Electron E2E tests (macOS)
+        if: runner.os == 'macOS'
+        run: pnpm test:e2e
+
+  package:
+    name: Package Installer (${{ matrix.target }})
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: mac
+            cmd: pnpm package:mac:all
+          - os: windows-latest
+            target: win
+            cmd: pnpm package:win
+          - os: ubuntu-latest
+            target: linux
+            cmd: pnpm package:linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm fetch:binaries
+      - run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supercodex-studio-${{ matrix.target }}
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+          if-no-files-found: warn

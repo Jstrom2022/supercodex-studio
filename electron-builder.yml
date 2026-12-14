@@ -1,0 +1,97 @@
+appId: dev.supercodex.studio
+productName: SuperCodex Studio
+copyright: Copyright © 2026 SuperCodex Studio Contributors
+asar: true
+compression: maximum
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**/*
+  - package.json
+  - LICENSE
+  - LICENSE-UPSTREAM-MIT
+  - THIRD_PARTY_NOTICES.txt
+
+extraResources:
+  - from: resources/icons
+    to: icons
+    filter:
+      - '**/*'
+  - from: LICENSE
+    to: LICENSE
+  - from: LICENSE-UPSTREAM-MIT
+    to: LICENSE-UPSTREAM-MIT
+  - from: THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+
+mac:
+  category: public.app-category.developer-tools
+  icon: resources/icons/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  artifactName: '${productName}-${version}-${arch}.${ext}'
+  extraResources:
+    - from: resources/bin/darwin-${arch}
+      to: bin/darwin-${arch}
+      filter:
+        - '**/*'
+        - '!**/*.stamp.json'
+  target:
+    - dmg
+    - zip
+
+win:
+  icon: resources/icons/icon.ico
+  extraResources:
+    - from: resources/bin/win32-${arch}
+      to: bin/win32-${arch}
+      filter:
+        - '**/*'
+        - '!**/*.stamp.json'
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+linux:
+  category: Development
+  icon: resources/icons/icon.png
+  executableName: supercodex-studio
+  maintainer: SuperCodex Studio Contributors
+  extraResources:
+    - from: resources/bin/linux-${arch}
+      to: bin/linux-${arch}
+      filter:
+        - '**/*'
+        - '!**/*.stamp.json'
+  extraFiles:
+    - from: resources/apparmor/supercodex-studio
+      to: apparmor/supercodex-studio
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+    - target: rpm
+      arch:
+        - x64
+
+deb:
+  afterInstall: build/after-install.sh
+  appArmorProfile: resources/apparmor/supercodex-studio

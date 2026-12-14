@@ -1,0 +1,8 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile supercodex-studio "/opt/SuperCodex Studio/supercodex-studio" flags=(unconfined) {
+  userns,
+
+  include if exists <local/supercodex-studio>
+}

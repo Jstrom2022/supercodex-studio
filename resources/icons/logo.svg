@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bgGrad" x1="14%" y1="6%" x2="86%" y2="94%">
+      <stop offset="0%" stop-color="#172444"/>
+      <stop offset="46%" stop-color="#0C1327"/>
+      <stop offset="100%" stop-color="#060A15"/>
+    </linearGradient>
+
+    <radialGradient id="topAmbient" cx="36%" cy="12%" r="68%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#1E3A8A" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#060A15" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.46"/>
+      <stop offset="38%" stop-color="#38BDF8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowIndigo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="upperLowerArm" x1="28%" y1="42%" x2="62%" y2="66%" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="upperTopArm" x1="260" y1="450" x2="600" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="52%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <linearGradient id="upperFoldShadow" x1="337.6" y1="452.0" x2="355.9" y2="485.3" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#02182B" stop-opacity="0.64"/>
+      <stop offset="55%" stop-color="#082F49" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#082F49" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="lowerUpperArm" x1="72%" y1="58%" x2="38%" y2="34%" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="lowerBottomArm" x1="760" y1="574" x2="420" y2="764" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="52%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="lowerFoldShadow" x1="686.4" y1="572.0" x2="668.1" y2="538.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0.68"/>
+      <stop offset="55%" stop-color="#312E81" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#312E81" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="specCyan" x1="578" y1="274" x2="290" y2="442" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="85%" stop-color="#ECFEFF" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="specViolet" x1="446" y1="750" x2="734" y2="582" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0E7FF" stop-opacity="0.04"/>
+      <stop offset="40%" stop-color="#E0E7FF" stop-opacity="0.36"/>
+      <stop offset="88%" stop-color="#C7D2FE" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#E0E7FF" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+
+    <mask id="maskUpper">
+      <rect width="1024" height="1024" fill="black"/>
+      <path d="M 578 274 L 318 416 Q 268 442 318 468 L 502 574" fill="none" stroke="white" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="maskLower">
+      <rect width="1024" height="1024" fill="black"/>
+      <path d="M 446 750 L 706 608 Q 756 582 706 556 L 522 450" fill="none" stroke="white" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+
+    <clipPath id="sqClip">
+      <path d="M 656.99,32.00 C 731.02,32.00 828.73,33.64 868.68,52.44 A 214.75,214.75 0 0 1 971.56,155.32 C 990.36,195.27 992.00,292.98 992.00,367.01 L 992.00,656.99 C 992.00,731.02 990.36,828.73 971.56,868.68 A 214.75,214.75 0 0 1 868.68,971.56 C 828.73,990.36 731.02,992.00 656.99,992.00 L 367.01,992.00 C 292.98,992.00 195.27,990.36 155.32,971.56 A 214.75,214.75 0 0 1 52.44,868.68 C 33.64,828.73 32.00,731.02 32.00,656.99 L 32.00,367.01 C 32.00,292.98 33.64,195.27 52.44,155.32 A 214.75,214.75 0 0 1 155.32,52.44 C 195.27,33.64 292.98,32.00 367.01,32.00 Z"/>
+    </clipPath>
+
+    
+
+    <filter id="symbolShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#020617" flood-opacity="0.62"/>
+    </filter>
+
+    <filter id="softSpec" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+
+    <filter id="sparkGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <path d="M 656.99,32.00 C 731.02,32.00 828.73,33.64 868.68,52.44 A 214.75,214.75 0 0 1 971.56,155.32 C 990.36,195.27 992.00,292.98 992.00,367.01 L 992.00,656.99 C 992.00,731.02 990.36,828.73 971.56,868.68 A 214.75,214.75 0 0 1 868.68,971.56 C 828.73,990.36 731.02,992.00 656.99,992.00 L 367.01,992.00 C 292.98,992.00 195.27,990.36 155.32,971.56 A 214.75,214.75 0 0 1 52.44,868.68 C 33.64,828.73 32.00,731.02 32.00,656.99 L 32.00,367.01 C 32.00,292.98 33.64,195.27 52.44,155.32 A 214.75,214.75 0 0 1 155.32,52.44 C 195.27,33.64 292.98,32.00 367.01,32.00 Z" fill="url(#bgGrad)"/>
+
+  <g clip-path="url(#sqClip)">
+    <rect x="32" y="32" width="960" height="960" fill="url(#topAmbient)"/>
+
+    <g transform="translate(512 512) scale(1.1650) translate(-512 -512)">
+      <ellipse cx="400" cy="400" rx="300" ry="240" fill="url(#glowCyan)" opacity="0.36"/>
+      <ellipse cx="624" cy="624" rx="300" ry="240" fill="url(#glowIndigo)" opacity="0.42"/>
+
+      <g filter="url(#symbolShadow)">
+        <g mask="url(#maskUpper)">
+          <rect x="200" y="200" width="460" height="460" fill="url(#upperLowerArm)"/>
+          <polygon points="179.7,538.3 653.6,279.4 673.7,316.3 199.8,575.2" fill="url(#upperFoldShadow)"/>
+          <polygon points="179.7,538.3 653.6,279.4 570,120 120,380" fill="url(#upperTopArm)"/>
+          <path d="M 572 277 L 318 416" fill="none" stroke="url(#specCyan)" stroke-width="7" stroke-linecap="round" filter="url(#softSpec)" transform="translate(-14, -25)"/>
+        </g>
+
+        <g mask="url(#maskLower)">
+          <rect x="364" y="364" width="460" height="460" fill="url(#lowerUpperArm)"/>
+          <polygon points="844.3,485.7 370.4,744.6 350.3,707.7 824.2,448.8" fill="url(#lowerFoldShadow)"/>
+          <polygon points="844.3,485.7 370.4,744.6 454.0,904.0 904.0,644.0" fill="url(#lowerBottomArm)"/>
+          <path d="M 452 747 L 706 608" fill="none" stroke="url(#specViolet)" stroke-width="6" stroke-linecap="round" filter="url(#softSpec)" transform="translate(14, 25)"/>
+        </g>
+      </g>
+
+      <g transform="translate(716, 326)" filter="url(#sparkGlow)">
+        <path d="M 0 -80 C 5 -22 22 -5 80 0 C 22 5 5 22 0 80 C -5 22 -22 5 -80 0 C -22 -5 -5 -22 0 -80 Z"
+              fill="url(#sparkGrad)"/>
+        <path d="M 0 -44 C 2 -12 12 -2 44 0 C 12 2 2 12 0 44 C -2 12 -12 2 -44 0 C -12 -2 -2 -12 0 -44 Z"
+              fill="#FFFFFF"/>
+      </g>
+    </g>
+  </g>
+
+  <path d="M 658.11,34.00 C 731.45,34.00 828.25,35.62 867.83,54.25 A 212.75,212.75 0 0 1 969.75,156.17 C 988.38,195.75 990.00,292.55 990.00,365.89 L 990.00,658.11 C 990.00,731.45 988.38,828.25 969.75,867.83 A 212.75,212.75 0 0 1 867.83,969.75 C 828.25,988.38 731.45,990.00 658.11,990.00 L 365.89,990.00 C 292.55,990.00 195.75,988.38 156.17,969.75 A 212.75,212.75 0 0 1 54.25,867.83 C 35.62,828.25 34.00,731.45 34.00,658.11 L 34.00,365.89 C 34.00,292.55 35.62,195.75 54.25,156.17 A 212.75,212.75 0 0 1 156.17,54.25 C 195.75,35.62 292.55,34.00 365.89,34.00 Z" fill="none" stroke="url(#rimGrad)" stroke-width="4"/>
+</svg>
