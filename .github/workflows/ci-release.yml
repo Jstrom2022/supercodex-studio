@@ -88,8 +88,11 @@ jobs:
       matrix:
         include:
           - os: macos-15
-            target: mac
-            cmd: pnpm package:mac:all
+            target: mac-arm64
+            cmd: pnpm package:mac:arm64
+          - os: macos-15
+            target: mac-x64
+            cmd: pnpm package:mac:x64
           - os: windows-latest
             target: win
             cmd: pnpm package:win
@@ -139,12 +142,20 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Download all packaged artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: supercodex-studio-*
-          path: release-artifacts
-          merge-multiple: true
+          path: raw-artifacts
+
+      - name: Merge platform artifacts and multi-arch latest-mac.yml
+        run: node scripts/merge-release-artifacts.mjs raw-artifacts release-artifacts
 
       - name: Publish installers to GitHub Release
         env:

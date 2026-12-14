@@ -2,7 +2,7 @@ appId: dev.supercodex.studio
 productName: SuperCodex Studio
 copyright: Copyright © 2026 SuperCodex Studio Contributors
 asar: true
-compression: maximum
+compression: normal
 directories:
   buildResources: build
   output: release

@@ -42,6 +42,8 @@
     "test": "pnpm test:unit && pnpm test:dom",
     "package:dir": "pnpm fetch:binaries && pnpm build && pnpm generate:notices && electron-builder --dir",
     "package:mac": "pnpm fetch:binaries && pnpm build && pnpm generate:notices && electron-builder --mac --publish never",
+    "package:mac:arm64": "node scripts/fetch-binaries.mjs --target darwin-arm64 && pnpm build && pnpm generate:notices && electron-builder --mac --arm64 --publish never",
+    "package:mac:x64": "node scripts/fetch-binaries.mjs --target darwin-x64 && pnpm build && pnpm generate:notices && electron-builder --mac --x64 --publish never",
     "package:mac:all": "node scripts/fetch-binaries.mjs --target darwin-arm64 && node scripts/fetch-binaries.mjs --target darwin-x64 && pnpm build && pnpm generate:notices && electron-builder --mac --arm64 --x64 --publish never",
     "package:win": "pnpm fetch:binaries && pnpm build && pnpm generate:notices && electron-builder --win --publish never",
     "package:linux": "pnpm fetch:binaries && pnpm build && pnpm generate:notices && electron-builder --linux --publish never"
