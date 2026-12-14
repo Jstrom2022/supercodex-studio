@@ -54,7 +54,7 @@ describe('Main Process Project Filesystem Sandbox (project-fs)', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
 
   it('blocks path traversal, absolute paths, NUL bytes, and symlink escapes', () => {
@@ -71,7 +71,7 @@ describe('Main Process Project Filesystem Sandbox (project-fs)', () => {
 
     // Symlink directory pointing outside MUST be rejected even for new file creation
     const escapeDirLink = path.join(projectDir, 'escape-dir');
-    fs.symlinkSync(outsideDir, escapeDirLink);
+    fs.symlinkSync(outsideDir, escapeDirLink, process.platform === 'win32' ? 'junction' : 'dir');
     expect(
       resolveSafeProjectPath(project.path, 'escape-dir/pwn.txt', { allowMissingLeaf: true }).ok,
     ).toBe(false);

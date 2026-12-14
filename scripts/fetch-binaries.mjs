@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -92,24 +93,114 @@ async function downloadFile(url, destPath) {
   fs.writeFileSync(destPath, Buffer.from(arrayBuf));
 }
 
+function resolveTarBinary() {
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+    const bsdtar = path.join(systemRoot, 'System32', 'tar.exe');
+    if (fs.existsSync(bsdtar)) return bsdtar;
+  }
+  return 'tar';
+}
+
+function extractTarGzWithNode(archivePath, extractDir) {
+  const tarBuf = zlib.gunzipSync(fs.readFileSync(archivePath));
+  let offset = 0;
+  let paxPath = null;
+
+  const readStr = (start, len) => {
+    const slice = tarBuf.subarray(start, start + len);
+    const nul = slice.indexOf(0);
+    return (nul === -1 ? slice : slice.subarray(0, nul)).toString('utf8');
+  };
+
+  while (offset + 512 <= tarBuf.length) {
+    const header = tarBuf.subarray(offset, offset + 512);
+    if (header.every(b => b === 0)) break;
+
+    const rawName = readStr(offset, 100);
+    const prefix = readStr(offset + 345, 155);
+    const sizeStr = readStr(offset + 124, 12).trim();
+    const size = sizeStr ? parseInt(sizeStr, 8) : 0;
+    const typeFlag = String.fromCharCode(header[156] || 48);
+    const dataStart = offset + 512;
+    const dataEnd = dataStart + size;
+    const nextOffset = dataStart + Math.ceil(size / 512) * 512;
+
+    if (typeFlag === 'x') {
+      const paxText = tarBuf.subarray(dataStart, dataEnd).toString('utf8');
+      for (const line of paxText.split('\n')) {
+        const idx = line.indexOf(' path=');
+        if (idx !== -1) {
+          paxPath = line.slice(idx + ' path='.length);
+        }
+      }
+      offset = nextOffset;
+      continue;
+    }
+
+    const entryName = paxPath || (prefix ? `${prefix}/${rawName}` : rawName);
+    paxPath = null;
+
+    if ((typeFlag === '0' || typeFlag === '\0') && entryName) {
+      const normalized = path.posix.normalize(entryName.replace(/\\/g, '/')).replace(/^(\.\.\/)+/, '').replace(/^\/+/, '');
+      if (normalized && normalized !== '.' && !normalized.startsWith('..')) {
+        const dest = path.resolve(extractDir, normalized);
+        if (dest.startsWith(path.resolve(extractDir) + path.sep)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, tarBuf.subarray(dataStart, dataEnd));
+        }
+      }
+    }
+
+    offset = nextOffset;
+  }
+}
+
 function extractArchive(archivePath, archiveType, extractDir) {
   fs.mkdirSync(extractDir, { recursive: true });
+  const workDir = path.dirname(archivePath);
+  const relArchive = path.basename(archivePath);
+  const relExtractDir = path.relative(workDir, extractDir).replace(/\\/g, '/') || '.';
+
   if (archiveType === 'tar.gz') {
-    execFileSync('tar', ['-xzf', archivePath, '-C', extractDir], { stdio: 'inherit' });
-    return;
+    try {
+      execFileSync(resolveTarBinary(), ['-xzf', relArchive, '-C', relExtractDir], {
+        cwd: workDir,
+        stdio: 'inherit',
+      });
+      return;
+    } catch (tarErr) {
+      console.warn(
+        `[fetch:binaries] system tar extraction failed (${tarErr instanceof Error ? tarErr.message : String(tarErr)}), falling back to Node.js tar.gz extractor...`,
+      );
+      extractTarGzWithNode(archivePath, extractDir);
+      return;
+    }
   }
   if (archiveType === 'zip') {
     if (process.platform === 'win32') {
-      execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
-        ],
-        { stdio: 'inherit' },
-      );
+      try {
+        execFileSync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
+          ],
+          { stdio: 'inherit' },
+        );
+        return;
+      } catch (psErr) {
+        console.warn(
+          `[fetch:binaries] PowerShell Expand-Archive failed (${psErr instanceof Error ? psErr.message : String(psErr)}), falling back to tar.exe...`,
+        );
+        execFileSync(resolveTarBinary(), ['-xf', relArchive, '-C', relExtractDir], {
+          cwd: workDir,
+          stdio: 'inherit',
+        });
+        return;
+      }
     } else {
       execFileSync('unzip', ['-qo', archivePath, '-d', extractDir], { stdio: 'inherit' });
     }
@@ -217,7 +308,13 @@ async function ensureComponent(componentName, spec, target, outDir, { force, che
       'utf8',
     );
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    } catch (cleanupErr) {
+      console.warn(
+        `[fetch:binaries] Failed to clean temp dir ${tmpDir}: ${cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)}`,
+      );
+    }
   }
 }
 
