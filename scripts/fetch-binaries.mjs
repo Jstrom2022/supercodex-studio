@@ -156,6 +156,71 @@ function extractTarGzWithNode(archivePath, extractDir) {
   }
 }
 
+function extractZipWithNode(archivePath, extractDir) {
+  const buf = fs.readFileSync(archivePath);
+  const minEocdOffset = Math.max(0, buf.length - 65557);
+  let eocdOffset = -1;
+  for (let i = buf.length - 22; i >= minEocdOffset; i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error('Invalid ZIP archive: EOCD record not found');
+  }
+
+  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  const resolvedRoot = path.resolve(extractDir);
+  let ptr = cdOffset;
+
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (ptr + 46 > buf.length || buf.readUInt32LE(ptr) !== 0x02014b50) {
+      throw new Error(`Invalid ZIP central directory entry at offset ${ptr}`);
+    }
+    const method = buf.readUInt16LE(ptr + 10);
+    const compressedSize = buf.readUInt32LE(ptr + 20);
+    const nameLen = buf.readUInt16LE(ptr + 28);
+    const extraLen = buf.readUInt16LE(ptr + 30);
+    const commentLen = buf.readUInt16LE(ptr + 32);
+    const localHeaderOffset = buf.readUInt32LE(ptr + 42);
+    const entryName = buf.subarray(ptr + 46, ptr + 46 + nameLen).toString('utf8');
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    if (!entryName || entryName.endsWith('/')) continue;
+
+    if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+      throw new Error(`Invalid ZIP local file header for "${entryName}"`);
+    }
+    const localNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const rawData = buf.subarray(dataStart, dataStart + compressedSize);
+
+    let fileData;
+    if (method === 0) {
+      fileData = rawData;
+    } else if (method === 8) {
+      fileData = zlib.inflateRawSync(rawData);
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${method} for "${entryName}"`);
+    }
+
+    const normalized = path.posix
+      .normalize(entryName.replace(/\\/g, '/'))
+      .replace(/^(\.\.\/)+/, '')
+      .replace(/^\/+/, '');
+    if (normalized && normalized !== '.' && !normalized.startsWith('..')) {
+      const dest = path.resolve(extractDir, normalized);
+      if (dest.startsWith(resolvedRoot + path.sep)) {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, fileData);
+      }
+    }
+  }
+}
+
 function extractArchive(archivePath, archiveType, extractDir) {
   fs.mkdirSync(extractDir, { recursive: true });
   const workDir = path.dirname(archivePath);
@@ -168,42 +233,44 @@ function extractArchive(archivePath, archiveType, extractDir) {
         cwd: workDir,
         stdio: 'inherit',
       });
-      return;
+      if (walkFiles(extractDir).length > 0) return;
+      console.warn('[fetch:binaries] system tar produced no files, falling back to Node.js tar.gz extractor...');
     } catch (tarErr) {
       console.warn(
         `[fetch:binaries] system tar extraction failed (${tarErr instanceof Error ? tarErr.message : String(tarErr)}), falling back to Node.js tar.gz extractor...`,
       );
-      extractTarGzWithNode(archivePath, extractDir);
-      return;
     }
+    extractTarGzWithNode(archivePath, extractDir);
+    return;
   }
   if (archiveType === 'zip') {
     if (process.platform === 'win32') {
       try {
-        execFileSync(
-          'powershell.exe',
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
-          ],
-          { stdio: 'inherit' },
-        );
-        return;
-      } catch (psErr) {
-        console.warn(
-          `[fetch:binaries] PowerShell Expand-Archive failed (${psErr instanceof Error ? psErr.message : String(psErr)}), falling back to tar.exe...`,
-        );
         execFileSync(resolveTarBinary(), ['-xf', relArchive, '-C', relExtractDir], {
           cwd: workDir,
           stdio: 'inherit',
         });
-        return;
+        if (walkFiles(extractDir).length > 0) return;
+        console.warn('[fetch:binaries] tar.exe produced no files for zip, falling back to Node.js zip extractor...');
+      } catch (tarErr) {
+        console.warn(
+          `[fetch:binaries] tar.exe zip extraction failed (${tarErr instanceof Error ? tarErr.message : String(tarErr)}), falling back to Node.js zip extractor...`,
+        );
       }
-    } else {
-      execFileSync('unzip', ['-qo', archivePath, '-d', extractDir], { stdio: 'inherit' });
+      extractZipWithNode(archivePath, extractDir);
+      return;
     }
+
+    try {
+      execFileSync('unzip', ['-qo', archivePath, '-d', extractDir], { stdio: 'inherit' });
+      if (walkFiles(extractDir).length > 0) return;
+      console.warn('[fetch:binaries] unzip produced no files, falling back to Node.js zip extractor...');
+    } catch (unzipErr) {
+      console.warn(
+        `[fetch:binaries] unzip failed (${unzipErr instanceof Error ? unzipErr.message : String(unzipErr)}), falling back to Node.js zip extractor...`,
+      );
+    }
+    extractZipWithNode(archivePath, extractDir);
     return;
   }
   throw new Error(`Unsupported archiveType: ${archiveType}`);
