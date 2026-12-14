@@ -217,3 +217,5 @@ supercodex-studio/
 - **MCP SuperAssistant**（`MIT`）：由 Saurabh Patel 及贡献者开创的原始浏览器扩展架构。
 - **WebCodex**（`Apache-2.0`）：提供安全可控的本机/远端代码工作区运行时（`webcodex`、`webcodex-server`、`webcodex-runner`）。
 - **RTK — Rust Token Killer**（`Apache-2.0`）：面向大模型上下文优化的终端输出压缩工具。
+
+感谢 <a href="https://linux.do" rel="nofollow">Linux DO</a> 提供宣传平台。

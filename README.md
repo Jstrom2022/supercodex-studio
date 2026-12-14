@@ -242,3 +242,5 @@ This project builds upon and bundles the following open-source works (see [LICEN
 - **MCP SuperAssistant** (`MIT`) — Original browser extension foundation by Saurabh Patel & contributors.
 - **WebCodex** (`Apache-2.0`) — Local/remote code workspace runtime (`webcodex`, `webcodex-server`, `webcodex-runner`).
 - **RTK — Rust Token Killer** (`Apache-2.0`) — Terminal command output compressor for LLM context efficiency.
+
+Thanks to <a href="https://linux.do" rel="nofollow">Linux DO</a> for providing a promotional platform.
