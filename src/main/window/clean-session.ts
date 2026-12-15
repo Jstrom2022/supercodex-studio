@@ -1266,3 +1266,55 @@ export async function clearAuthSessionCookies(
     };
   }
 }
+
+function formatCacheBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Clears HTTP disk cache and compiled JS/WASM code caches for the provided Electron sessions
+ * without touching Cookies, LocalStorage, or IndexedDB login state.
+ */
+export async function clearWorkspaceWebCache(
+  sessions: Session[],
+  logManager?: LogManager,
+): Promise<{ ok: boolean; clearedBytes: number; message: string }> {
+  try {
+    let totalBytes = 0;
+    for (const ses of sessions) {
+      if (typeof ses.getCacheSize === 'function') {
+        try {
+          const size = await ses.getCacheSize();
+          if (Number.isFinite(size) && size > 0) totalBytes += size;
+        } catch {
+          // Non-fatal
+        }
+      }
+      if (typeof ses.clearCache === 'function') {
+        await ses.clearCache();
+      }
+      if (typeof ses.clearCodeCaches === 'function') {
+        await ses.clearCodeCaches({});
+      }
+    }
+
+    const formatted = formatCacheBytes(totalBytes);
+    logManager?.info('studio-main', `Cleared workspace web & code cache (~${formatted} HTTP cache freed; sessions preserved).`);
+    return {
+      ok: true,
+      clearedBytes: totalBytes,
+      message: `Cleared web & code cache (~${formatted} HTTP cache freed). Login sessions preserved.`,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logManager?.warn('studio-main', `Failed to clear workspace web cache: ${msg}`);
+    return {
+      ok: false,
+      clearedBytes: 0,
+      message: `Failed to clear web cache: ${msg}`,
+    };
+  }
+}

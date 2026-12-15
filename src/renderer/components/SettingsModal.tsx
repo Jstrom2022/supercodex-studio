@@ -2,27 +2,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import React, { useEffect, useState } from 'react';
-import { Cookie, Cpu, ExternalLink, FileText, RotateCcw, Settings, Sliders, X } from 'lucide-react';
+import { Cookie, Cpu, ExternalLink, FileText, RotateCcw, Settings, Sliders, Trash2, X } from 'lucide-react';
 import { useI18n, type LanguagePreference, type ShellStateSnapshot } from '@shared';
 import { getShellApi } from '../shell-api';
+import { MuseGatewaySettingsSection } from './MuseGatewaySettingsSection';
 import { SectionHeader, SegmentedControl, SwitchRow } from './ui';
 
 interface SettingsModalProps {
   state: ShellStateSnapshot;
   onStateChange: (next: ShellStateSnapshot) => void;
   onClose: () => void;
+  initialSection?: 'muse';
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   state,
   onStateChange,
   onClose,
+  initialSection,
 }) => {
   const { t } = useI18n();
   const api = getShellApi();
 
   const [cookieStatus, setCookieStatus] = useState<{ ok: boolean | null; message: string } | null>(null);
-  const [busyAction, setBusyAction] = useState<'chrome' | 'edge' | 'clear-auth' | 'open-external' | null>(null);
+  const [cacheStatus, setCacheStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [busyAction, setBusyAction] = useState<
+    'chrome' | 'edge' | 'clear-auth' | 'clear-cache' | 'open-external' | null
+  >(null);
   const [legalTitle, setLegalTitle] = useState<string | null>(null);
   const [legalContent, setLegalContent] = useState<string | null>(null);
   const [customBinDir, setCustomBinDir] = useState(state.config.runtime.customBinDir);
@@ -34,6 +40,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (initialSection === 'muse') {
+      requestAnimationFrame(() => {
+        document.getElementById('settings-muse-gateway')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [initialSection]);
 
   const { preferences, runtime } = state.config;
   const { cookieSyncStatus } = state;
@@ -145,6 +159,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setCookieStatus({ ok: res.ok, message: res.message });
     } catch (err) {
       setCookieStatus({
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleClearWebCache = async () => {
+    if (busyAction) return;
+    setBusyAction('clear-cache');
+    try {
+      const res = await api.clearWebCache();
+      const sizeLabel =
+        res.clearedBytes >= 1024 * 1024
+          ? `${(res.clearedBytes / (1024 * 1024)).toFixed(1)} MB`
+          : res.clearedBytes >= 1024
+            ? `${(res.clearedBytes / 1024).toFixed(1)} KB`
+            : `${Math.max(0, Math.round(res.clearedBytes))} B`;
+      setCacheStatus({
+        ok: res.ok,
+        message: res.ok ? t('studio.settings.clearWebCacheDone', { size: sizeLabel }) : res.message,
+      });
+    } catch (err) {
+      setCacheStatus({
         ok: false,
         message: err instanceof Error ? err.message : String(err),
       });
@@ -297,6 +336,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
               </div>
+
+              <div className="p-3 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="block text-[11.5px] font-medium text-sc-text">
+                      {t('studio.settings.webCacheLabel')}
+                    </span>
+                    <span className="block text-[11px] text-sc-muted leading-snug">
+                      {t('studio.settings.webCacheHint')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleClearWebCache()}
+                    data-testid="clear-web-cache-btn"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[11.5px] font-medium shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {busyAction === 'clear-cache'
+                        ? t('studio.settings.clearingWebCache')
+                        : t('studio.settings.clearWebCache')}
+                    </span>
+                  </button>
+                </div>
+                {cacheStatus && (
+                  <div
+                    className={`p-2 rounded-[8px] border text-[11px] leading-snug ${
+                      cacheStatus.ok
+                        ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
+                        : 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
+                    }`}
+                  >
+                    {cacheStatus.message}
+                  </div>
+                )}
+              </div>
             </div>
           </section>
 
@@ -410,7 +487,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* 4. About & Open-Source Compliance */}
+          {/* 4. Muse API Gateway */}
+          <MuseGatewaySettingsSection
+            state={state}
+            onStateChange={onStateChange}
+            onCloseSettings={onClose}
+          />
+
+          {/* 5. About & Open-Source Compliance */}
           <section className="space-y-2.5">
             <SectionHeader
               title={t('options.aboutTitle')}

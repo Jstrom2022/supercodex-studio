@@ -9,6 +9,9 @@ import type {
   InjectInstructionPayload,
   LogStreamEntry,
   McpUpstreamConfig,
+  MuseAccountAddInput,
+  MuseAccountPatchInput,
+  MuseGatewayConfig,
   PreviewBrowserConfig,
   PromptConfig,
   RunnerPolicyConfig,
@@ -133,9 +136,28 @@ const shellApi: ShellIpcBridgeApi = {
   executeMigration: options => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MIGRATION_EXECUTE, options),
   importBrowserCookies: browser => ipcRenderer.invoke(IPC_CHANNELS.SHELL_COOKIES_IMPORT, browser),
   clearAuthCookies: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_COOKIES_CLEAR_AUTH),
+  clearWebCache: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_CACHE_CLEAR_WEB),
   openExternalLogin: url => ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL_LOGIN, url),
   readLegalDoc: doc => ipcRenderer.invoke(IPC_CHANNELS.SHELL_LEGAL_READ_DOC, doc),
   installUpdateNow: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_UPDATE_INSTALL_NOW),
+
+  updateMuseGatewayConfig: (patch: Partial<MuseGatewayConfig>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_UPDATE_CONFIG, patch),
+  getMuseGatewayApiKey: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_GET_API_KEY),
+  setMuseGatewayApiKey: apiKey => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_SET_API_KEY, apiKey),
+  rotateMuseGatewayApiKey: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_ROTATE_API_KEY),
+  addMuseAccount: (input: MuseAccountAddInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_ADD_ACCOUNT, input),
+  captureWorkspaceMuseAccount: label =>
+    ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_CAPTURE_WORKSPACE_ACCOUNT, label),
+  updateMuseAccount: (patch: MuseAccountPatchInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_UPDATE_ACCOUNT, patch),
+  removeMuseAccount: accountId => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_REMOVE_ACCOUNT, accountId),
+  testMuseAccount: accountId => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_TEST_ACCOUNT, accountId),
+  keepaliveAllMuseAccounts: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_KEEPALIVE_ALL),
+  queryMuseAccountQuota: accountId => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_QUERY_QUOTA, accountId),
+  openMuseMediaDir: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_OPEN_MEDIA_DIR),
+  clearMuseTasks: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_MUSE_CLEAR_TASKS),
 };
 
 contextBridge.exposeInMainWorld('supercodexShell', shellApi);

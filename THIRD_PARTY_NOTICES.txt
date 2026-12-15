@@ -1,6 +1,6 @@
 ==============================================================================
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
-SuperCodex Studio v1.0.0
+SuperCodex Studio v1.0.1
 ==============================================================================
 
 SuperCodex Studio is licensed under the GNU General Public License v3.0 or later
@@ -17,6 +17,10 @@ SuperCodex Studio is licensed under the GNU General Public License v3.0 or later
 - MCP SuperAssistant (MIT License)
   Copyright (c) 2025 srbhptl39 & contributors
   See LICENSE-UPSTREAM-MIT for the preserved MIT copyright and permission notice.
+
+- MUSE2API (MIT License)
+  Copyright (c) 2026 MUSE2API Authors (https://github.com/czg86389-hub/muse2api)
+  Protocol reference for Muse.ai session keepalive, One-Tap renewal, and OpenAI/Anthropic API gateway.
 
 ------------------------------------------------------------------------------
 2. BUNDLED NATIVE RUNTIME BINARIES (binaries.lock.json)

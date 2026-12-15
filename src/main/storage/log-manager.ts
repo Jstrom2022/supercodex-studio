@@ -14,8 +14,8 @@ const LOG_STREAMS: LogStreamName[] = [
   'mcp-upstreams',
 ];
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10MB per file
-const MAX_ROTATIONS = 3;
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5MB per file
+const MAX_ROTATIONS = 2;
 const RING_BUFFER_LIMIT = 400;
 
 /**
@@ -25,9 +25,11 @@ const RING_BUFFER_LIMIT = 400;
 export function sanitizeLogText(input: string): string {
   return input
     .replace(/\bwc_(?:boot|pat|agent|pair)_[A-Za-z0-9._-]+/gi, '[REDACTED_WEBCODEX_TOKEN]')
+    .replace(/\bsk-muse-[A-Za-z0-9._-]+/gi, '[REDACTED_MUSE_KEY]')
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
-    .replace(/(Authorization\s*[:=]\s*)(?:(?:Bearer|Basic|Token)\s+)?([^\s"',;\r\n]+)/gi, '$1[REDACTED]')
-    .replace(/(["']?(?:WEBCODEX_TOKEN|access_token|refresh_token|api_key|apiKey|password|secret|token)["']?\s*[:=]\s*["']?)([^\s"',}\r\n]+)/gi, '$1[REDACTED]')
+    .replace(/((?:Authorization|x-api-key)\s*[:=]\s*)(?:(?:Bearer|Basic|Token)\s+)?([^\s"',;\r\n]+)/gi, '$1[REDACTED]')
+    .replace(/((?:__Host-hatch_one_tap|hatch_sess|hatch_vml|hatch_gw|hatch_native_auth_device)\s*=\s*)([^\s"',;\r\n]+)/gi, '$1[REDACTED]')
+    .replace(/(["']?(?:WEBCODEX_TOKEN|MUSE2API_KEY|access_token|refresh_token|api_key|apiKey|password|secret|token)["']?\s*[:=]\s*["']?)([^\s"',}\r\n]+)/gi, '$1[REDACTED]')
     .replace(/([?&](?:token|key|secret|auth|code)=)([^&\s]+)/gi, '$1[REDACTED]');
 }
 

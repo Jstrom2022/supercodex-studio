@@ -7,6 +7,8 @@ directories:
   buildResources: build
   output: release
 
+afterSign: scripts/mac-after-sign.cjs
+
 publish:
   provider: github
   owner: Jstrom2022

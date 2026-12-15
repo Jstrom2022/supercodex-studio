@@ -8,7 +8,9 @@ import {
   ArrowUpCircle,
   Cpu,
   FolderGit2,
+  Globe,
   PauseOctagon,
+  Sparkles,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -19,6 +21,7 @@ interface StatusBarProps {
   onClearEmergencyPause: () => void;
   onInstallUpdate: () => void;
   onJumpToTab: (tab: 'workspace' | 'tools' | 'jobs' | 'instructions' | 'logs') => void;
+  onOpenMuseSettings: () => void;
 }
 
 export const StatusBar: React.FC<StatusBarProps> = ({
@@ -26,9 +29,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onClearEmergencyPause,
   onInstallUpdate,
   onJumpToTab,
+  onOpenMuseSettings,
 }) => {
   const { t } = useI18n();
-  const { runtime, tools, upstreams, jobs, rtkStats, updateReadyVersion, inFlightToolCalls } = state;
+  const { runtime, tools, upstreams, jobs, rtkStats, updateReadyVersion, inFlightToolCalls, museGateway } = state;
 
   const enabledToolsCount = tools.filter(tool => tool.enabled).length;
   const connectedUpstreams = upstreams.filter(u => u.connected).length;
@@ -130,6 +134,51 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span>{t('studio.runtime.emergencyPause')} (Click to Resume)</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenMuseSettings}
+          data-testid="status-muse-pill"
+          title={
+            museGateway.running && museGateway.localBaseUrl
+              ? `${museGateway.localBaseUrl}${museGateway.lanBaseUrls.length > 0 ? ` | LAN: ${museGateway.lanBaseUrls.join(', ')}` : ''}`
+              : t('studio.muse.title')
+          }
+          className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md transition-colors ${
+            museGateway.running
+              ? 'hover:bg-sc-active text-sc-secondary hover:text-sc-text'
+              : museGateway.lastError
+                ? 'bg-sc-amber-soft text-sc-amber'
+                : 'hover:bg-sc-active hover:text-sc-text'
+          }`}
+        >
+          <span
+            className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+              museGateway.running
+                ? 'bg-[var(--emerald-solid)] shadow-[0_0_5px_rgba(52,211,153,0.55)]'
+                : museGateway.lastError
+                  ? 'bg-[var(--rose-solid)]'
+                  : 'bg-sc-faint'
+            }`}
+          />
+          <Sparkles className="w-3 h-3 opacity-75 shrink-0" />
+          <span>
+            {museGateway.running && museGateway.port
+              ? t('studio.muse.statusBarOn', { port: museGateway.port })
+              : t('studio.muse.statusBarOff')}
+          </span>
+          {museGateway.running && museGateway.bindHost === '0.0.0.0' && (
+            <span className="inline-flex items-center gap-0.5 px-1 rounded bg-sc-emerald-soft text-sc-emerald text-[9.5px] font-medium">
+              <Globe className="w-2.5 h-2.5" />
+              LAN
+            </span>
+          )}
+          {museGateway.activeRequests > 0 && (
+            <span className="text-sc-accent-text font-medium">· {museGateway.activeRequests}</span>
+          )}
+        </button>
+
+        <span className="w-px h-3 bg-sc-border shrink-0" />
 
         <button
           type="button"

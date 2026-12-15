@@ -28,6 +28,7 @@ export const App: React.FC = () => {
   const [state, setState] = useState<ShellStateSnapshot | null>(null);
   const [sidebarTab, setSidebarTab] = useState<SidebarTabId>('workspace');
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'muse' | undefined>(undefined);
   const [editorProjectId, setEditorProjectId] = useState<string | null>(null);
   const [workAreaWidth, setWorkAreaWidth] = useState<number>(0);
   const workAreaRef = useRef<HTMLDivElement | null>(null);
@@ -186,7 +187,10 @@ export const App: React.FC = () => {
             .updatePreferences({ sidebarCollapsed: !sidebarCollapsed })
             .then(applySnapshot)
         }
-        onOpenSettings={() => setActiveModal('settings')}
+        onOpenSettings={() => {
+          setSettingsInitialSection(undefined);
+          setActiveModal('settings');
+        }}
         onOpenMigration={() => setActiveModal('migration')}
       />
 
@@ -284,6 +288,10 @@ export const App: React.FC = () => {
             void api.updatePreferences({ sidebarCollapsed: false }).then(applySnapshot);
           }
         }}
+        onOpenMuseSettings={() => {
+          setSettingsInitialSection('muse');
+          setActiveModal('settings');
+        }}
       />
 
       {/* Modals (auto-hide native child views via setModalOpen) */}
@@ -311,7 +319,11 @@ export const App: React.FC = () => {
         <SettingsModal
           state={state}
           onStateChange={applySnapshot}
-          onClose={() => setActiveModal(null)}
+          initialSection={settingsInitialSection}
+          onClose={() => {
+            setSettingsInitialSection(undefined);
+            setActiveModal(null);
+          }}
         />
       )}
     </div>

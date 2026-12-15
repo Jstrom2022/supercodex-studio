@@ -34,6 +34,59 @@ const VAULT_EXTERNAL_TOKEN_KEY = 'webcodex:external-user-token';
 const RESTART_BACKOFF_MS = [500, 1000, 2000, 5000];
 const CRASH_WINDOW_MS = 60_000;
 const MAX_CRASHES_IN_WINDOW = 4;
+const MAX_LOG_LINE_BUFFER_CHARS = 64 * 1024;
+const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, 'g');
+const NOISY_WEBCODEX_HEARTBEAT_RE = /\bINFO\b.*\bruntime_metric\b.*\benvelope_kind="(?:ping|pong)"/;
+
+/**
+ * Identifies high-frequency WebSocket ping/pong telemetry INFO lines emitted every 30s
+ * by embedded webcodex-server / webcodex-runner binaries while preserving WARN/ERROR
+ * and all non-heartbeat diagnostic output.
+ */
+export function isNoisyWebCodexHeartbeatLog(line: string): boolean {
+  const plain = line.includes('\u001b[') ? line.replace(ANSI_ESCAPE_RE, '') : line;
+  return NOISY_WEBCODEX_HEARTBEAT_RE.test(plain);
+}
+
+/**
+ * Line-buffered chunk writer that drops matching noisy lines across chunk boundaries
+ * and flushes any trailing partial line on process exit.
+ */
+export function createFilteredLogWriter(
+  appendLine: (line: string) => void,
+  shouldDropLine: (line: string) => boolean = isNoisyWebCodexHeartbeatLog,
+): { push: (chunk: string) => void; flush: () => void } {
+  let pending = '';
+
+  const emitLine = (raw: string) => {
+    const trimmed = raw.replace(/\r$/, '');
+    if (!trimmed.trim()) return;
+    if (shouldDropLine(trimmed)) return;
+    appendLine(trimmed);
+  };
+
+  return {
+    push(chunk: string) {
+      if (!chunk) return;
+      pending += chunk;
+      let nlIdx = pending.indexOf('\n');
+      while (nlIdx !== -1) {
+        emitLine(pending.slice(0, nlIdx));
+        pending = pending.slice(nlIdx + 1);
+        nlIdx = pending.indexOf('\n');
+      }
+      if (pending.length > MAX_LOG_LINE_BUFFER_CHARS) {
+        emitLine(pending);
+        pending = '';
+      }
+    },
+    flush() {
+      if (!pending) return;
+      emitLine(pending);
+      pending = '';
+    },
+  };
+}
 
 export interface RuntimeSupervisorOptions {
   paths: StudioAppPaths;
@@ -421,13 +474,21 @@ export class RuntimeSupervisor {
         { env, stdio: ['pipe', 'pipe', 'pipe'] },
       );
 
+      const serverStdoutLog = createFilteredLogWriter(line =>
+        this.opts.logManager.append('webcodex-server', line),
+      );
+      const serverStderrLog = createFilteredLogWriter(line =>
+        this.opts.logManager.append('webcodex-server', line),
+      );
       this.serverHandle.child.stdout?.on('data', chunk => {
-        this.opts.logManager.append('webcodex-server', chunk.toString('utf8'));
+        serverStdoutLog.push(chunk.toString('utf8'));
       });
       this.serverHandle.child.stderr?.on('data', chunk => {
-        this.opts.logManager.append('webcodex-server', chunk.toString('utf8'));
+        serverStderrLog.push(chunk.toString('utf8'));
       });
       this.serverHandle.child.once('exit', (code, signal) => {
+        serverStdoutLog.flush();
+        serverStderrLog.flush();
         this.serverHealthy = false;
         this.opts.logManager.warn(
           'webcodex-server',
@@ -609,15 +670,23 @@ export class RuntimeSupervisor {
     );
     this.runnerHandle = handle;
 
+    const runnerStdoutLog = createFilteredLogWriter(line =>
+      this.opts.logManager.append('webcodex-runner', line),
+    );
+    const runnerStderrLog = createFilteredLogWriter(line =>
+      this.opts.logManager.append('webcodex-runner', line),
+    );
     handle.child.stdout?.on('data', chunk => {
-      this.opts.logManager.append('webcodex-runner', chunk.toString('utf8'));
+      runnerStdoutLog.push(chunk.toString('utf8'));
     });
     handle.child.stderr?.on('data', chunk => {
-      this.opts.logManager.append('webcodex-runner', chunk.toString('utf8'));
+      runnerStderrLog.push(chunk.toString('utf8'));
     });
 
     let earlyExitDetail: string | null = null;
     handle.child.once('exit', (code, signal) => {
+      runnerStdoutLog.flush();
+      runnerStderrLog.flush();
       earlyExitDetail = `code=${code}, signal=${signal}`;
       if (this.runnerHandle === handle) {
         this.runnerConnected = false;

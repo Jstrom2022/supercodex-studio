@@ -18,6 +18,7 @@ import {
   buildCleanSecChUaHeaders,
   chromiumExpiresUtcToUnixSeconds,
   clearAuthSessionCookies,
+  clearWorkspaceWebCache,
   configureAiWorkspaceSession,
   decryptMacChromiumCookieValue,
   deriveMacChromiumCookieKey,
@@ -931,5 +932,37 @@ describe('CookieSyncManager Scheduler & Key Lifecycle', () => {
     manager.clearCachedKeys();
     expect(powerMonitor.listenerCount()).toBe(0);
     manager.dispose();
+  });
+});
+
+describe('clearWorkspaceWebCache', () => {
+  it('clears HTTP disk cache and code caches across sessions without touching cookies or storage', async () => {
+    const removeCookieSpy = vi.fn();
+    const clearStorageSpy = vi.fn();
+    const s1 = {
+      getCacheSize: vi.fn(async () => 400 * 1024 * 1024),
+      clearCache: vi.fn(async () => {}),
+      clearCodeCaches: vi.fn(async () => {}),
+      clearStorageData: clearStorageSpy,
+      cookies: { remove: removeCookieSpy },
+    };
+    const s2 = {
+      getCacheSize: vi.fn(async () => 2 * 1024 * 1024),
+      clearCache: vi.fn(async () => {}),
+      clearCodeCaches: vi.fn(async () => {}),
+      clearStorageData: clearStorageSpy,
+      cookies: { remove: removeCookieSpy },
+    };
+
+    const res = await clearWorkspaceWebCache([s1 as unknown as Session, s2 as unknown as Session]);
+
+    expect(res.ok).toBe(true);
+    expect(res.clearedBytes).toBe(402 * 1024 * 1024);
+    expect(s1.clearCache).toHaveBeenCalledTimes(1);
+    expect(s1.clearCodeCaches).toHaveBeenCalledWith({});
+    expect(s2.clearCache).toHaveBeenCalledTimes(1);
+    expect(s2.clearCodeCaches).toHaveBeenCalledWith({});
+    expect(removeCookieSpy).not.toHaveBeenCalled();
+    expect(clearStorageSpy).not.toHaveBeenCalled();
   });
 });

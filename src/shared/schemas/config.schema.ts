@@ -92,6 +92,19 @@ export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>;
 export const CookieSyncBrowserSchema = z.enum(['chrome', 'edge']);
 export type CookieSyncBrowser = z.infer<typeof CookieSyncBrowserSchema>;
 
+export const MuseGatewayConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  port: z.number().int().min(1024).max(65535).default(18610),
+  allowLanAccess: z.boolean().default(false),
+  maxConcurrency: z.number().int().min(1).max(4).default(2),
+  useWorkspaceSession: z.boolean().default(true),
+  keepaliveEnabled: z.boolean().default(true),
+  estimateUsage: z.boolean().default(false),
+  allowPrivateRefImages: z.boolean().default(false),
+  mediaRetentionDays: z.number().int().min(0).max(365).default(7),
+});
+export type MuseGatewayConfig = z.infer<typeof MuseGatewayConfigSchema>;
+
 export const AppPreferencesSchema = z.object({
   language: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
   theme: z.enum(['system', 'light', 'dark']).default('dark'),
@@ -121,6 +134,7 @@ export const StudioPersistedConfigSchema = z.object({
   automation: AutomationConfigSchema.default(() => AutomationConfigSchema.parse({})),
   prompt: PromptConfigSchema.default(() => PromptConfigSchema.parse({})),
   preview: PreviewBrowserConfigSchema.default(() => PreviewBrowserConfigSchema.parse({})),
+  museGateway: MuseGatewayConfigSchema.default(() => MuseGatewayConfigSchema.parse({})),
   upstreams: z.array(McpUpstreamConfigSchema).default([]),
   disabledTools: z.array(z.string()).default([]),
   openTabs: z.array(ChatTabSavedSchema).default([]),

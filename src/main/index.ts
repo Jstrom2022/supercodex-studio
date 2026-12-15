@@ -30,6 +30,9 @@ import {
   type LegacyDetectionResult,
   type LogStreamEntry,
   type McpUpstreamConfig,
+  type MuseAccountAddInput,
+  type MuseAccountPatchInput,
+  type MuseGatewayConfig,
   type PreviewBrowserConfig,
   type PreviewConsoleEntry,
   type PromptConfig,
@@ -47,6 +50,7 @@ import {
   UnifiedMcpHub,
 } from './mcp-hub/unified-mcp-hub';
 import { LegacyMigrator } from './migration/legacy-migrator';
+import { MuseGatewayService } from './muse-gateway/muse-gateway-service';
 import { createEmptyRtkSummary, RtkStatsReader } from './rtk/rtk-stats-reader';
 import { readGitBranch, validateProjectPath } from './runtime/config-renderer';
 import { JobTracker } from './runtime/job-tracker';
@@ -59,6 +63,7 @@ import { SecretVault } from './storage/secret-vault';
 import {
   buildCleanChromeUserAgent,
   clearAuthSessionCookies,
+  clearWorkspaceWebCache,
   configureAiWorkspaceSession,
   configurePreviewSandboxSession,
   importSystemBrowserCookies,
@@ -93,6 +98,8 @@ if (process.platform === 'linux') {
 // Keep Chromium user-facing browser behavior clean before any session/view initializes:
 // prevent AutomationControlled blink feature flag and strip Electron/app name from fallback UA.
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+// Cap Chromium HTTP disk cache per partition to prevent unbounded userData growth
+app.commandLine.appendSwitch('disk-cache-size', String(150 * 1024 * 1024));
 app.userAgentFallback = buildCleanChromeUserAgent();
 
 // Honor SUPERCODEX_USER_DATA_DIR early (before single-instance lock & session creation)
@@ -274,6 +281,8 @@ async function bootstrapApplication(): Promise<void> {
   let jobTracker!: JobTracker;
   // eslint-disable-next-line prefer-const
   let cookieSyncManager!: CookieSyncManager;
+  // eslint-disable-next-line prefer-const
+  let museGateway!: MuseGatewayService;
 
   const getResolvedWorkspaceContext = () => {
     const cfg = configStore.get();
@@ -340,6 +349,7 @@ async function bootstrapApplication(): Promise<void> {
       updateReadyVersion,
       inFlightToolCalls: mcpHub.getInFlightToolCalls(),
       cookieSyncStatus: cookieSyncManager.getStatus(),
+      museGateway: museGateway.getStatus(),
     };
   };
 
@@ -468,6 +478,17 @@ async function bootstrapApplication(): Promise<void> {
         profileName: p.cookieSyncProfile,
       };
     },
+    onStatusChanged: scheduleBroadcast,
+  });
+
+  museGateway = new MuseGatewayService({
+    stateDir: paths.museGatewayDir,
+    mediaDir: paths.museMediaDir,
+    aiSession,
+    vault,
+    logManager,
+    cleanUa,
+    getConfig: () => configStore.get().museGateway,
     onStatusChanged: scheduleBroadcast,
   });
 
@@ -1502,6 +1523,7 @@ async function bootstrapApplication(): Promise<void> {
         });
         cookieSyncManager.recordManualImport(browser, captured.key);
         chatTabs.reloadAllTabs();
+        void museGateway.refreshWorkspaceSession();
         scheduleBroadcast();
       }
     } finally {
@@ -1521,9 +1543,14 @@ async function bootstrapApplication(): Promise<void> {
       });
       cookieSyncManager.clearCachedKeys();
       chatTabs.reloadAllTabs();
+      void museGateway.refreshWorkspaceSession();
       scheduleBroadcast();
     }
     return result;
+  });
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_CACHE_CLEAR_WEB, ['shell'], async () => {
+    return clearWorkspaceWebCache([aiSession, previewSession], logManager);
   });
 
   ipcRouter.handle(IPC_CHANNELS.SHELL_OPEN_EXTERNAL_LOGIN, ['shell'], async (_event, rawUrl?: string) => {
@@ -1575,8 +1602,119 @@ async function bootstrapApplication(): Promise<void> {
     }
   });
 
+  // --- MUSE API GATEWAY (strictly shell-only) ---
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_UPDATE_CONFIG,
+    ['shell'],
+    async (_event, patch: Partial<MuseGatewayConfig>) => {
+      await configStore.update(draft => {
+        Object.assign(draft.museGateway, patch);
+      });
+      await museGateway.applyConfig();
+      scheduleBroadcast();
+      return buildShellSnapshot();
+    },
+  );
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_GET_API_KEY, ['shell'], () => museGateway.getApiKey());
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_SET_API_KEY, ['shell'], (_event, apiKey: string) => {
+    const res = museGateway.setApiKey(typeof apiKey === 'string' ? apiKey : '');
+    scheduleBroadcast();
+    return { ...res, state: buildShellSnapshot() };
+  });
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_ROTATE_API_KEY, ['shell'], () => {
+    const res = museGateway.rotateApiKey();
+    scheduleBroadcast();
+    return { ...res, state: buildShellSnapshot() };
+  });
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_ADD_ACCOUNT,
+    ['shell'],
+    (_event, input: MuseAccountAddInput) => {
+      const res = museGateway.addAccount(input);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_CAPTURE_WORKSPACE_ACCOUNT,
+    ['shell'],
+    async (_event, label?: string) => {
+      const res = await museGateway.captureWorkspaceAccount(label);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_UPDATE_ACCOUNT,
+    ['shell'],
+    (_event, patch: MuseAccountPatchInput) => {
+      const res = museGateway.updateAccount(patch);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_REMOVE_ACCOUNT,
+    ['shell'],
+    async (_event, accountId: string) => {
+      const res = await museGateway.removeAccount(accountId);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_TEST_ACCOUNT,
+    ['shell'],
+    async (_event, accountId: string) => {
+      const res = await museGateway.testAccount(accountId);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_KEEPALIVE_ALL, ['shell'], async () => {
+    const res = await museGateway.keepaliveAllAccounts();
+    scheduleBroadcast();
+    return { ...res, state: buildShellSnapshot() };
+  });
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_MUSE_QUERY_QUOTA,
+    ['shell'],
+    async (_event, accountId: string) => {
+      const res = await museGateway.queryAccountQuota(accountId);
+      scheduleBroadcast();
+      return { ...res, state: buildShellSnapshot() };
+    },
+  );
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_OPEN_MEDIA_DIR, ['shell'], async () => {
+    try {
+      fs.mkdirSync(paths.museMediaDir, { recursive: true, mode: 0o700 });
+      const errMsg = await shell.openPath(paths.museMediaDir);
+      return errMsg ? { ok: false, error: errMsg } : { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcRouter.handle(IPC_CHANNELS.SHELL_MUSE_CLEAR_TASKS, ['shell'], () => {
+    const res = museGateway.clearTasks();
+    scheduleBroadcast();
+    return { ...res, state: buildShellSnapshot() };
+  });
+
   // Start background subsystems asynchronously
   cookieSyncManager.start();
+  void museGateway.bootstrap();
   void runtimeSupervisor.start();
   void mcpHub.syncExternalUpstreams();
   void rtkStatsReader.readSummary().then(summary => {
@@ -1614,6 +1752,7 @@ async function bootstrapApplication(): Promise<void> {
       await Promise.allSettled([
         mcpHub.dispose(),
         runtimeSupervisor.stop(),
+        museGateway.dispose(),
       ]);
       await processGuard.disposeAll(3000);
       chatTabs.disposeAll();

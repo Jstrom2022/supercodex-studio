@@ -10,6 +10,7 @@ import type {
   AutomationConfig,
   CookieSyncBrowser,
   McpUpstreamConfig,
+  MuseGatewayConfig,
   PreviewBrowserConfig,
   PromptConfig,
   RunnerPolicyConfig,
@@ -215,6 +216,80 @@ export interface CookieSyncStatusDto {
   lastError: string | null;
 }
 
+export interface MuseQuotaDto {
+  plan?: string;
+  weeklyUsedPct?: number;
+  weeklyReset?: string;
+  extraUsedPct?: number;
+  extraLeft?: string;
+  extraExpires?: string;
+  checkedAt?: number;
+}
+
+export interface MuseAccountPublicDto {
+  id: string;
+  label: string;
+  source: 'workspace' | 'pool';
+  enabled: boolean;
+  ok: boolean | null;
+  note: string;
+  cookieCount: number;
+  essentialOk: boolean;
+  oneTapReady: boolean;
+  oneTapDue: boolean;
+  expiresAt: number | null;
+  vmlExpiresAt: number | null;
+  sessExpiresAt: number | null;
+  onetapExpiresAt: number | null;
+  expiresEstimated: boolean;
+  lastUsed: number | null;
+  lastKeepalive: number | null;
+  checkedAt: number | null;
+  useCount: number;
+  quota?: MuseQuotaDto | null;
+}
+
+export interface MuseTaskSummaryDto {
+  id: string;
+  kind: 'image' | 'video';
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  progress: number;
+  prompt: string;
+  createdAt: number;
+  updatedAt: number;
+  url?: string | null;
+  error?: string | null;
+}
+
+export interface MuseGatewayStatusDto {
+  running: boolean;
+  bindHost: '127.0.0.1' | '0.0.0.0';
+  port: number | null;
+  localBaseUrl: string | null;
+  lanBaseUrls: string[];
+  hasApiKey: boolean;
+  activeRequests: number;
+  activeWorkers: number;
+  lastError: string | null;
+  lastKeepaliveAt: number | null;
+  mediaDir: string;
+  mediaFileCount: number;
+  accounts: MuseAccountPublicDto[];
+  recentTasks: MuseTaskSummaryDto[];
+}
+
+export interface MuseAccountAddInput {
+  label?: string;
+  cookieText: string;
+}
+
+export interface MuseAccountPatchInput {
+  id: string;
+  label?: string;
+  enabled?: boolean;
+  cookieText?: string;
+}
+
 export interface ShellStateSnapshot {
   appVersion: string;
   config: StudioPersistedConfig;
@@ -232,6 +307,7 @@ export interface ShellStateSnapshot {
   updateReadyVersion: string | null;
   inFlightToolCalls: number;
   cookieSyncStatus: CookieSyncStatusDto;
+  museGateway: MuseGatewayStatusDto;
 }
 
 export interface InjectInstructionPayload {
@@ -433,9 +509,25 @@ export const IPC_CHANNELS = {
   SHELL_MIGRATION_EXECUTE: 'shell:migration-execute',
   SHELL_COOKIES_IMPORT: 'shell:cookies-import',
   SHELL_COOKIES_CLEAR_AUTH: 'shell:cookies-clear-auth',
+  SHELL_CACHE_CLEAR_WEB: 'shell:cache-clear-web',
   SHELL_OPEN_EXTERNAL_LOGIN: 'shell:open-external-login',
   SHELL_LEGAL_READ_DOC: 'shell:legal-read-doc',
   SHELL_UPDATE_INSTALL_NOW: 'shell:update-install-now',
+
+  // Muse API Gateway (strictly shell-only)
+  SHELL_MUSE_UPDATE_CONFIG: 'shell:muse-update-config',
+  SHELL_MUSE_GET_API_KEY: 'shell:muse-get-api-key',
+  SHELL_MUSE_SET_API_KEY: 'shell:muse-set-api-key',
+  SHELL_MUSE_ROTATE_API_KEY: 'shell:muse-rotate-api-key',
+  SHELL_MUSE_ADD_ACCOUNT: 'shell:muse-add-account',
+  SHELL_MUSE_CAPTURE_WORKSPACE_ACCOUNT: 'shell:muse-capture-workspace-account',
+  SHELL_MUSE_UPDATE_ACCOUNT: 'shell:muse-update-account',
+  SHELL_MUSE_REMOVE_ACCOUNT: 'shell:muse-remove-account',
+  SHELL_MUSE_TEST_ACCOUNT: 'shell:muse-test-account',
+  SHELL_MUSE_KEEPALIVE_ALL: 'shell:muse-keepalive-all',
+  SHELL_MUSE_QUERY_QUOTA: 'shell:muse-query-quota',
+  SHELL_MUSE_OPEN_MEDIA_DIR: 'shell:muse-open-media-dir',
+  SHELL_MUSE_CLEAR_TASKS: 'shell:muse-clear-tasks',
 
   // Main -> Renderer push channels
   PUSH_CHAT_SNAPSHOT_UPDATED: 'push:chat-snapshot-updated',
@@ -550,7 +642,22 @@ export type ShellIpcBridgeApi = {
   executeMigration: (options: { importConfig: boolean; disableLegacy: boolean }) => Promise<MigrationReport>;
   importBrowserCookies: (browser: 'chrome' | 'edge') => Promise<{ ok: boolean; importedCount: number; message: string }>;
   clearAuthCookies: () => Promise<{ ok: boolean; clearedCount: number; message: string }>;
+  clearWebCache: () => Promise<{ ok: boolean; clearedBytes: number; message: string }>;
   openExternalLogin: (url?: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
   readLegalDoc: (doc: 'LICENSE' | 'LICENSE-UPSTREAM-MIT' | 'THIRD_PARTY_NOTICES.txt') => Promise<string>;
   installUpdateNow: () => Promise<void>;
+
+  updateMuseGatewayConfig: (patch: Partial<MuseGatewayConfig>) => Promise<ShellStateSnapshot>;
+  getMuseGatewayApiKey: () => Promise<string>;
+  setMuseGatewayApiKey: (apiKey: string) => Promise<{ ok: boolean; apiKey: string; error?: string; state: ShellStateSnapshot }>;
+  rotateMuseGatewayApiKey: () => Promise<{ ok: boolean; apiKey: string; state: ShellStateSnapshot }>;
+  addMuseAccount: (input: MuseAccountAddInput) => Promise<{ ok: boolean; account?: MuseAccountPublicDto; error?: string; state: ShellStateSnapshot }>;
+  captureWorkspaceMuseAccount: (label?: string) => Promise<{ ok: boolean; account?: MuseAccountPublicDto; error?: string; state: ShellStateSnapshot }>;
+  updateMuseAccount: (patch: MuseAccountPatchInput) => Promise<{ ok: boolean; account?: MuseAccountPublicDto; error?: string; state: ShellStateSnapshot }>;
+  removeMuseAccount: (accountId: string) => Promise<{ ok: boolean; state: ShellStateSnapshot }>;
+  testMuseAccount: (accountId: string) => Promise<{ ok: boolean; message: string; state: ShellStateSnapshot }>;
+  keepaliveAllMuseAccounts: () => Promise<{ ok: boolean; summary: string; state: ShellStateSnapshot }>;
+  queryMuseAccountQuota: (accountId: string) => Promise<{ ok: boolean; quota?: MuseQuotaDto; error?: string; state: ShellStateSnapshot }>;
+  openMuseMediaDir: () => Promise<{ ok: boolean; error?: string }>;
+  clearMuseTasks: () => Promise<{ ok: boolean; removed: number; state: ShellStateSnapshot }>;
 };

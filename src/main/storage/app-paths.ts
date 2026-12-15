@@ -27,6 +27,10 @@ export interface StudioAppPaths {
   projectRegistryDir: string;
   /** Rolling log directory. */
   logsDir: string;
+  /** Lightweight Muse API Gateway state directory. */
+  museGatewayDir: string;
+  /** Local media storage directory for Muse API generated images & videos. */
+  museMediaDir: string;
   /** Bundled native binaries directory for the current platform/arch. */
   bundledBinDir: string;
   /** Project root / packaged resources root for legal docs & icons. */
@@ -94,6 +98,8 @@ export function resolveStudioAppPaths(electronUserDataDir?: string): StudioAppPa
   const webcodexConnDir = ensureRealDir(path.join(runtimeDir, 'webcodex-conn'), 0o700);
   const projectRegistryDir = ensureRealDir(path.join(webcodexConnDir, 'project-registry'), 0o700);
   const logsDir = ensureRealDir(path.join(userDataDir, 'logs'), 0o700);
+  const museGatewayDir = ensureRealDir(path.join(userDataDir, 'muse-gateway'), 0o700);
+  const museMediaDir = ensureRealDir(path.join(museGatewayDir, 'media'), 0o700);
 
   const resourcesDir = resolveResourcesRoot();
   const bundledBinDir = path.join(resourcesDir, 'bin', resolvePlatformTargetKey());
@@ -109,6 +115,8 @@ export function resolveStudioAppPaths(electronUserDataDir?: string): StudioAppPa
     runnerConfigFile: path.join(webcodexConnDir, 'runner.toml'),
     projectRegistryDir,
     logsDir,
+    museGatewayDir,
+    museMediaDir,
     bundledBinDir,
     resourcesDir,
   };
