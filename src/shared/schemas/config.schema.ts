@@ -89,6 +89,9 @@ export const RuntimeConfigSchema = z.object({
 });
 export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>;
 
+export const CookieSyncBrowserSchema = z.enum(['chrome', 'edge']);
+export type CookieSyncBrowser = z.infer<typeof CookieSyncBrowserSchema>;
+
 export const AppPreferencesSchema = z.object({
   language: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
   theme: z.enum(['system', 'light', 'dark']).default('dark'),
@@ -103,6 +106,9 @@ export const AppPreferencesSchema = z.object({
   autoLaunch: z.boolean().default(false),
   onboardingCompleted: z.boolean().default(false),
   migrationBannerDismissed: z.boolean().default(false),
+  cookieSyncEnabled: z.boolean().default(false),
+  cookieSyncBrowser: CookieSyncBrowserSchema.nullable().default(null),
+  cookieSyncProfile: z.string().default(''),
 });
 export type AppPreferences = z.infer<typeof AppPreferencesSchema>;
 

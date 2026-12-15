@@ -587,6 +587,149 @@ export interface ImportCookiesOptions {
   baseDirOverride?: string;
   /** Optional override for tests: bypasses `/usr/bin/security` and supplies a Safe Storage password directly. */
   macSafeStoragePasswordOverride?: string;
+  /** Optional callback receiving the derived macOS AES key and matched profile after successful decryption. */
+  onDerivedMacAesKey?: (key: Buffer, profileName: string) => void;
+}
+
+export interface ImportCookiesResult {
+  ok: boolean;
+  importedCount: number;
+  message: string;
+  profileName?: string;
+}
+
+interface RawCookieRow {
+  host_key: string;
+  name: string;
+  value: string;
+  encrypted_value: Uint8Array | null;
+  path: string;
+  is_secure: bigint | number;
+  is_httponly: bigint | number;
+  expires_utc: bigint | number;
+  samesite: bigint | number;
+}
+
+/**
+ * Google cookies protected by Chrome/Edge Device Bound Session Credentials (DBSC)
+ * that rotate periodically in the background (`sidts_session` & `gapsts_session`).
+ */
+export const GOOGLE_ROTATING_COOKIE_SPECS = [
+  { hostKey: '.google.com', name: '__Secure-1PSIDTS' },
+  { hostKey: '.google.com', name: '__Secure-3PSIDTS' },
+  { hostKey: '.google.com', name: '__Secure-1PSIDRTS' },
+  { hostKey: '.google.com', name: '__Secure-3PSIDRTS' },
+  { hostKey: 'accounts.google.com', name: '__Host-GAPSTS' },
+] as const;
+
+const GOOGLE_SESSION_ANCHOR_HOST = '.google.com';
+const GOOGLE_SESSION_ANCHOR_NAME = '__Secure-1PSID';
+
+export function getBrowserCookieDbMtimeMs(dbPath: string): number {
+  let maxMtime = 0;
+  for (const targetPath of [dbPath, `${dbPath}-wal`]) {
+    try {
+      const stat = fs.statSync(targetPath);
+      if (stat.mtimeMs > maxMtime) {
+        maxMtime = stat.mtimeMs;
+      }
+    } catch {
+      // File or WAL sidecar may not exist
+    }
+  }
+  return maxMtime;
+}
+
+async function readCookieRowsFromSqlite(
+  dbPath: string,
+  querySql: string,
+): Promise<{ dbMetaVersion?: number; rows: RawCookieRow[] }> {
+  const { DatabaseSync } = await import('node:sqlite');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'supercodex-cookie-scan-'));
+  try {
+    try {
+      fs.chmodSync(tmpDir, 0o700);
+    } catch {
+      // Ignore on platforms without POSIX chmod
+    }
+    const tmpCopy = path.join(tmpDir, 'Cookies');
+
+    fs.copyFileSync(dbPath, tmpCopy);
+    // Copy WAL/SHM sidecars if present so recent logins/rotations are included without touching the live browser DB
+    for (const suffix of ['-wal', '-shm']) {
+      const sidecar = `${dbPath}${suffix}`;
+      if (fs.existsSync(sidecar)) {
+        try {
+          fs.copyFileSync(sidecar, `${tmpCopy}${suffix}`);
+        } catch {
+          // Best-effort sidecar copy
+        }
+      }
+    }
+
+    const db = new DatabaseSync(tmpCopy);
+    try {
+      let dbMetaVersion: number | undefined;
+      try {
+        const metaRow = db.prepare("SELECT value FROM meta WHERE key = 'version'").get() as
+          | { value?: string | number | bigint }
+          | undefined;
+        if (metaRow?.value != null) {
+          const parsedVer = Number(metaRow.value);
+          if (Number.isFinite(parsedVer)) dbMetaVersion = parsedVer;
+        }
+      } catch {
+        // Older or custom test DB without `meta` table
+      }
+
+      const stmt = db.prepare(querySql);
+      // Chrome expires_utc timestamps exceed Number.MAX_SAFE_INTEGER (2^53 - 1) from 2026 onward;
+      // reading integers as BigInt prevents node:sqlite overflow exceptions.
+      if (typeof stmt.setReadBigInts === 'function') {
+        stmt.setReadBigInts(true);
+      }
+
+      const rows = stmt.all() as unknown as RawCookieRow[];
+      return { dbMetaVersion, rows };
+    } finally {
+      db.close();
+    }
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
+function buildElectronCookieDetails(
+  row: RawCookieRow,
+  cookieValue: string,
+  expirationDate: number | undefined,
+): CookiesSetDetails {
+  const host = String(row.host_key || '').trim();
+  const name = String(row.name || '').trim();
+  const isDomainCookie = host.startsWith('.');
+  const cleanHost = host.replace(/^\./, '');
+  const isHostPrefixed = name.startsWith('__Host-');
+  const isSecurePrefixed = name.startsWith('__Secure-');
+  const secure = Boolean(Number(row.is_secure)) || isHostPrefixed || isSecurePrefixed;
+  const httpOnly = Boolean(Number(row.is_httponly));
+  const cookiePath = isHostPrefixed ? '/' : row.path && row.path.startsWith('/') ? row.path : '/';
+  const scheme = secure ? 'https' : 'http';
+
+  return {
+    url: `${scheme}://${cleanHost}${cookiePath}`,
+    name,
+    value: cookieValue,
+    path: cookiePath,
+    secure,
+    httpOnly,
+    sameSite: mapChromiumSameSite(row.samesite, secure),
+    ...(isDomainCookie && !isHostPrefixed ? { domain: host } : {}),
+    ...(expirationDate !== undefined ? { expirationDate } : {}),
+  };
 }
 
 /**
@@ -599,7 +742,7 @@ export async function importSystemBrowserCookies(
   browser: 'chrome' | 'edge',
   logManager?: LogManager,
   options?: ImportCookiesOptions,
-): Promise<{ ok: boolean; importedCount: number; message: string }> {
+): Promise<ImportCookiesResult> {
   const browserLabel = browser === 'chrome' ? 'Google Chrome' : 'Microsoft Edge';
   const locatedList = locateBrowserCookieDbs(browser, options?.baseDirOverride);
   if (locatedList.length === 0) {
@@ -610,98 +753,33 @@ export async function importSystemBrowserCookies(
     };
   }
 
-  interface RawCookieRow {
-    host_key: string;
-    name: string;
-    value: string;
-    encrypted_value: Uint8Array | null;
-    path: string;
-    is_secure: bigint | number;
-    is_httponly: bigint | number;
-    expires_utc: bigint | number;
-    samesite: bigint | number;
-  }
-
   let selectedProfile = locatedList[0]!.profileName;
   let dbMetaVersion: number | undefined;
   let matchedRows: RawCookieRow[] = [];
   let lastReadError: string | null = null;
 
-  const { DatabaseSync } = await import('node:sqlite');
-
   for (const candidate of locatedList) {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'supercodex-cookie-scan-'));
     try {
-      try {
-        fs.chmodSync(tmpDir, 0o700);
-      } catch {
-        // Ignore on platforms without POSIX chmod
-      }
-      const tmpCopy = path.join(tmpDir, 'Cookies');
-
-      fs.copyFileSync(candidate.dbPath, tmpCopy);
-      // Copy WAL/SHM sidecars if present so recent logins are included without touching the live browser DB
-      for (const suffix of ['-wal', '-shm']) {
-        const sidecar = `${candidate.dbPath}${suffix}`;
-        if (fs.existsSync(sidecar)) {
-          try {
-            fs.copyFileSync(sidecar, `${tmpCopy}${suffix}`);
-          } catch {
-            // Best-effort sidecar copy
-          }
-        }
-      }
-
-      const db = new DatabaseSync(tmpCopy);
-      try {
-        let candidateMetaVer: number | undefined;
-        try {
-          const metaRow = db.prepare("SELECT value FROM meta WHERE key = 'version'").get() as
-            | { value?: string | number | bigint }
-            | undefined;
-          if (metaRow?.value != null) {
-            const parsedVer = Number(metaRow.value);
-            if (Number.isFinite(parsedVer)) candidateMetaVer = parsedVer;
-          }
-        } catch {
-          // Older or custom test DB without `meta` table
-        }
-
-        const stmt = db.prepare(
-          'SELECT host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite FROM cookies',
+      const result = await readCookieRowsFromSqlite(
+        candidate.dbPath,
+        'SELECT host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite FROM cookies',
+      );
+      const rows = result.rows.filter(row => {
+        const host = String(row.host_key || '').toLowerCase();
+        const normalizedHost = host.replace(/^\./, '');
+        return AI_COOKIE_DOMAIN_PATTERNS.some(
+          domain => normalizedHost === domain || normalizedHost.endsWith(`.${domain}`),
         );
-        // Chrome expires_utc timestamps exceed Number.MAX_SAFE_INTEGER (2^53 - 1) from 2026 onward;
-        // reading integers as BigInt prevents node:sqlite overflow exceptions.
-        if (typeof stmt.setReadBigInts === 'function') {
-          stmt.setReadBigInts(true);
-        }
+      });
 
-        const allRows = stmt.all() as unknown as RawCookieRow[];
-        const rows = allRows.filter(row => {
-          const host = String(row.host_key || '').toLowerCase();
-          const normalizedHost = host.replace(/^\./, '');
-          return AI_COOKIE_DOMAIN_PATTERNS.some(
-            domain => normalizedHost === domain || normalizedHost.endsWith(`.${domain}`),
-          );
-        });
-
-        if (rows.length > 0) {
-          selectedProfile = candidate.profileName;
-          dbMetaVersion = candidateMetaVer;
-          matchedRows = rows;
-          break;
-        }
-      } finally {
-        db.close();
+      if (rows.length > 0) {
+        selectedProfile = candidate.profileName;
+        dbMetaVersion = result.dbMetaVersion;
+        matchedRows = rows;
+        break;
       }
     } catch (err) {
       lastReadError = err instanceof Error ? err.message : String(err);
-    } finally {
-      try {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch {
-        // ignore cleanup error
-      }
     }
   }
 
@@ -748,6 +826,7 @@ export async function importSystemBrowserCookies(
 
     const nowSec = Math.floor(Date.now() / 1000);
     let importedCount = 0;
+    let decryptedCount = 0;
     let encryptedSkippedCount = 0;
     let expiredSkippedCount = 0;
     let setFailedCount = 0;
@@ -773,30 +852,13 @@ export async function importSystemBrowserCookies(
           encryptedSkippedCount += 1;
           continue;
         }
+        decryptedCount += 1;
       }
 
       if (cookieValue === null) continue;
 
-      const isDomainCookie = host.startsWith('.');
       const cleanHost = host.replace(/^\./, '');
-      const isHostPrefixed = name.startsWith('__Host-');
-      const isSecurePrefixed = name.startsWith('__Secure-');
-      const secure = Boolean(Number(row.is_secure)) || isHostPrefixed || isSecurePrefixed;
-      const httpOnly = Boolean(Number(row.is_httponly));
-      const cookiePath = isHostPrefixed ? '/' : row.path && row.path.startsWith('/') ? row.path : '/';
-      const scheme = secure ? 'https' : 'http';
-
-      const details: CookiesSetDetails = {
-        url: `${scheme}://${cleanHost}${cookiePath}`,
-        name,
-        value: cookieValue,
-        path: cookiePath,
-        secure,
-        httpOnly,
-        sameSite: mapChromiumSameSite(row.samesite, secure),
-        ...(isDomainCookie && !isHostPrefixed ? { domain: host } : {}),
-        ...(expirationDate !== undefined ? { expirationDate } : {}),
-      };
+      const details = buildElectronCookieDetails(row, cookieValue, expirationDate);
 
       try {
         await ses.cookies.set(details);
@@ -805,6 +867,17 @@ export async function importSystemBrowserCookies(
       } catch {
         setFailedCount += 1;
       }
+    }
+
+    if (macAesKey) {
+      if (decryptedCount > 0) {
+        try {
+          options?.onDerivedMacAesKey?.(macAesKey, selectedProfile);
+        } catch {
+          // Non-fatal callback error
+        }
+      }
+      macAesKey.fill(0);
     }
 
     if (importedCount > 0 && typeof ses.cookies.flushStore === 'function') {
@@ -829,6 +902,7 @@ export async function importSystemBrowserCookies(
       return {
         ok: true,
         importedCount,
+        profileName: selectedProfile,
         message: `Imported ${importedCount} cookie(s) from ${browserLabel} (${selectedProfile})${domainSummary}${skippedHint}. Active AI tabs have been refreshed.`,
       };
     }
@@ -871,6 +945,260 @@ export async function importSystemBrowserCookies(
       message: `Failed to inspect ${browserLabel} cookies: ${msg}`,
     };
   }
+}
+
+export interface SyncGoogleRotatingCookiesOptions {
+  /** Preferred browser profile name (e.g. 'Default', 'Profile 1'). */
+  profileName?: string;
+  /** Optional override for tests: browser User Data root directory. */
+  baseDirOverride?: string;
+  /** Pre-derived 16-byte AES-128-CBC key cached from user-authorized import (never prompts Keychain). */
+  macAesKey?: Buffer | null;
+  /** Last observed Cookies/WAL mtimeMs to short-circuit unchanged DB files. */
+  lastDbMtimeMs?: number;
+  /** Bypass mtime short-circuit check when true. */
+  force?: boolean;
+}
+
+export interface SyncGoogleRotatingCookiesResult {
+  ok: boolean;
+  status: 'synced' | 'unchanged' | 'account-mismatch' | 'needs-reauth' | 'error';
+  updatedCount: number;
+  profileName?: string;
+  dbMtimeMs?: number;
+  error?: string;
+}
+
+const GOOGLE_ROTATING_QUERY_SQL = `
+  SELECT host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite
+  FROM cookies
+  WHERE (host_key = '.google.com' AND name IN ('__Secure-1PSID', '__Secure-1PSIDTS', '__Secure-3PSIDTS', '__Secure-1PSIDRTS', '__Secure-3PSIDRTS'))
+     OR (host_key = 'accounts.google.com' AND name = '__Host-GAPSTS')
+`;
+
+/**
+ * Silently syncs only Chrome/Edge's rotating Google DBSC cookies (`__Secure-1PSIDTS`,
+ * `__Secure-3PSIDTS`, `__Secure-1PSIDRTS`, `__Secure-3PSIDRTS`, `__Host-GAPSTS`) into
+ * `persist:ai-workspace` without reloading tabs or triggering OS Keychain prompts.
+ *
+ * Verifies `__Secure-1PSID` matches between the source browser and Studio before writing
+ * so switching accounts in either browser never causes cross-account cookie contamination.
+ */
+export async function syncGoogleRotatingCookies(
+  ses: Session,
+  browser: 'chrome' | 'edge',
+  options?: SyncGoogleRotatingCookiesOptions,
+): Promise<SyncGoogleRotatingCookiesResult> {
+  const browserLabel = browser === 'chrome' ? 'Google Chrome' : 'Microsoft Edge';
+  const locatedList = locateBrowserCookieDbs(browser, options?.baseDirOverride);
+  if (locatedList.length === 0) {
+    return {
+      ok: false,
+      status: 'error',
+      updatedCount: 0,
+      error: `No local ${browserLabel} Cookies database found.`,
+    };
+  }
+
+  const target =
+    (options?.profileName ? locatedList.find(item => item.profileName === options.profileName) : undefined) ??
+    locatedList[0]!;
+
+  const dbMtimeMs = getBrowserCookieDbMtimeMs(target.dbPath);
+  if (
+    !options?.force &&
+    options?.lastDbMtimeMs !== undefined &&
+    options.lastDbMtimeMs > 0 &&
+    dbMtimeMs > 0 &&
+    dbMtimeMs <= options.lastDbMtimeMs
+  ) {
+    return {
+      ok: true,
+      status: 'unchanged',
+      updatedCount: 0,
+      profileName: target.profileName,
+      dbMtimeMs,
+    };
+  }
+
+  let dbMetaVersion: number | undefined;
+  let rows: RawCookieRow[];
+  try {
+    const read = await readCookieRowsFromSqlite(target.dbPath, GOOGLE_ROTATING_QUERY_SQL);
+    dbMetaVersion = read.dbMetaVersion;
+    rows = read.rows;
+  } catch (err) {
+    return {
+      ok: false,
+      status: 'error',
+      updatedCount: 0,
+      profileName: target.profileName,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+
+  if (rows.length === 0) {
+    return {
+      ok: true,
+      status: 'account-mismatch',
+      updatedCount: 0,
+      profileName: target.profileName,
+      dbMtimeMs,
+    };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const hasEncryptedRows = rows.some(
+    row => (!row.value || row.value.length === 0) && row.encrypted_value && row.encrypted_value.byteLength > 0,
+  );
+  const macAesKey = options?.macAesKey ?? null;
+
+  if (hasEncryptedRows && !macAesKey) {
+    return {
+      ok: false,
+      status: 'needs-reauth',
+      updatedCount: 0,
+      profileName: target.profileName,
+      error: `Cached decryption key is unavailable for ${browserLabel}.`,
+    };
+  }
+
+  interface DecodedRow {
+    row: RawCookieRow;
+    host: string;
+    name: string;
+    value: string;
+    expirationDate: number | undefined;
+  }
+
+  const decodedRows: DecodedRow[] = [];
+  let encryptedAttempts = 0;
+  let decryptedSuccess = 0;
+
+  for (const row of rows) {
+    const host = String(row.host_key || '').trim().toLowerCase();
+    const name = String(row.name || '').trim();
+    if (!host || !name) continue;
+
+    const expirationDate = chromiumExpiresUtcToUnixSeconds(row.expires_utc);
+    if (expirationDate !== undefined && expirationDate <= nowSec) continue;
+
+    let cookieValue: string | null = row.value && row.value.length > 0 ? String(row.value) : null;
+    if (cookieValue === null && row.encrypted_value && row.encrypted_value.byteLength > 0) {
+      encryptedAttempts += 1;
+      if (macAesKey) {
+        cookieValue = decryptMacChromiumCookieValue(row.encrypted_value, macAesKey, row.host_key, dbMetaVersion);
+      }
+      if (cookieValue !== null) {
+        decryptedSuccess += 1;
+      }
+    }
+
+    if (cookieValue !== null) {
+      decodedRows.push({ row, host, name, value: cookieValue, expirationDate });
+    }
+  }
+
+  if (encryptedAttempts > 0 && decryptedSuccess === 0) {
+    return {
+      ok: false,
+      status: 'needs-reauth',
+      updatedCount: 0,
+      profileName: target.profileName,
+      error: `Cached decryption key could not decrypt ${browserLabel} cookies.`,
+    };
+  }
+
+  // Verify the session anchor (__Secure-1PSID) matches between browser and Studio to avoid cross-account mixing
+  const browserAnchor = decodedRows.find(
+    d => d.host === GOOGLE_SESSION_ANCHOR_HOST && d.name === GOOGLE_SESSION_ANCHOR_NAME,
+  );
+  if (!browserAnchor) {
+    return {
+      ok: true,
+      status: 'account-mismatch',
+      updatedCount: 0,
+      profileName: target.profileName,
+      dbMtimeMs,
+    };
+  }
+
+  let existingStudioCookies: Electron.Cookie[];
+  try {
+    existingStudioCookies = await ses.cookies.get({});
+  } catch (err) {
+    return {
+      ok: false,
+      status: 'error',
+      updatedCount: 0,
+      profileName: target.profileName,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+
+  const studioAnchor = existingStudioCookies.find(
+    c => (c.domain || '').toLowerCase() === GOOGLE_SESSION_ANCHOR_HOST && c.name === GOOGLE_SESSION_ANCHOR_NAME,
+  );
+  if (!studioAnchor || studioAnchor.value !== browserAnchor.value) {
+    return {
+      ok: true,
+      status: 'account-mismatch',
+      updatedCount: 0,
+      profileName: target.profileName,
+      dbMtimeMs,
+    };
+  }
+
+  // Build lookup map for existing rotating cookies inside Studio
+  const studioRotatingMap = new Map<string, Electron.Cookie>();
+  for (const cookie of existingStudioCookies) {
+    const dom = (cookie.domain || '').toLowerCase();
+    const cookiePath = cookie.path || '/';
+    studioRotatingMap.set(`${dom}|${cookie.name}|${cookiePath}`, cookie);
+  }
+
+  let updatedCount = 0;
+  for (const spec of GOOGLE_ROTATING_COOKIE_SPECS) {
+    const incoming = decodedRows.find(d => d.host === spec.hostKey && d.name === spec.name);
+    if (!incoming) continue;
+
+    const details = buildElectronCookieDetails(incoming.row, incoming.value, incoming.expirationDate);
+    const lookupDomain = details.domain ? details.domain.toLowerCase() : spec.hostKey;
+    const lookupPath = details.path || '/';
+    const current = studioRotatingMap.get(`${lookupDomain}|${spec.name}|${lookupPath}`);
+
+    const valueChanged = !current || current.value !== incoming.value;
+    const expiryExtended =
+      incoming.expirationDate !== undefined &&
+      (current?.expirationDate === undefined || incoming.expirationDate - current.expirationDate > 30);
+
+    if (!valueChanged && !expiryExtended) {
+      continue;
+    }
+
+    try {
+      await ses.cookies.set(details);
+      updatedCount += 1;
+    } catch {
+      // Non-fatal single cookie set failure
+    }
+  }
+
+  if (updatedCount > 0 && typeof ses.cookies.flushStore === 'function') {
+    try {
+      await ses.cookies.flushStore();
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return {
+    ok: true,
+    status: updatedCount > 0 ? 'synced' : 'unchanged',
+    updatedCount,
+    profileName: target.profileName,
+    dbMtimeMs,
+  };
 }
 
 /**

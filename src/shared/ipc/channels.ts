@@ -8,6 +8,7 @@ import type { WorkspaceProjectPromptInfo } from '../instructions/workspaceContex
 import type {
   AppPreferences,
   AutomationConfig,
+  CookieSyncBrowser,
   McpUpstreamConfig,
   PreviewBrowserConfig,
   PromptConfig,
@@ -203,6 +204,17 @@ export interface LogStreamEntry {
   line: string;
 }
 
+export interface CookieSyncStatusDto {
+  enabled: boolean;
+  browser: CookieSyncBrowser | null;
+  profileName: string;
+  hasCachedKey: boolean;
+  lastSyncedAt: number | null;
+  lastUpdatedCount: number;
+  lastResult: 'idle' | 'synced' | 'unchanged' | 'account-mismatch' | 'needs-reauth' | 'error';
+  lastError: string | null;
+}
+
 export interface ShellStateSnapshot {
   appVersion: string;
   config: StudioPersistedConfig;
@@ -219,6 +231,7 @@ export interface ShellStateSnapshot {
   gitBranches: Record<string, string | null>;
   updateReadyVersion: string | null;
   inFlightToolCalls: number;
+  cookieSyncStatus: CookieSyncStatusDto;
 }
 
 export interface InjectInstructionPayload {

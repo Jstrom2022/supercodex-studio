@@ -36,8 +36,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [onClose]);
 
   const { preferences, runtime } = state.config;
+  const { cookieSyncStatus } = state;
   const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) ?? state.tabs[0];
   const hasBlockedLogin = Boolean(activeTab?.loginBlocked);
+
+  const cookieSyncSummary = (() => {
+    if (!preferences.cookieSyncEnabled) return null;
+    const browserLabel = cookieSyncStatus.browser === 'edge' ? 'Edge' : 'Chrome';
+    const sourceLabel = cookieSyncStatus.profileName
+      ? `${browserLabel} (${cookieSyncStatus.profileName})`
+      : browserLabel;
+
+    if (!cookieSyncStatus.browser || cookieSyncStatus.lastResult === 'needs-reauth') {
+      return {
+        tone: 'warn' as const,
+        text: t('studio.settings.cookieSyncStatusNeedsReauth'),
+      };
+    }
+    if (cookieSyncStatus.lastResult === 'account-mismatch') {
+      return {
+        tone: 'warn' as const,
+        text: t('studio.settings.cookieSyncStatusMismatch', { source: sourceLabel }),
+      };
+    }
+    if (cookieSyncStatus.lastResult === 'error') {
+      return {
+        tone: 'warn' as const,
+        text: t('studio.settings.cookieSyncStatusError', {
+          source: sourceLabel,
+          error: cookieSyncStatus.lastError || '',
+        }),
+      };
+    }
+    if (
+      (cookieSyncStatus.lastResult === 'synced' || cookieSyncStatus.lastResult === 'unchanged') &&
+      cookieSyncStatus.lastSyncedAt
+    ) {
+      const timeLabel = new Date(cookieSyncStatus.lastSyncedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return {
+        tone: 'ok' as const,
+        text: t('studio.settings.cookieSyncStatusSynced', {
+          source: sourceLabel,
+          time: timeLabel,
+          count: cookieSyncStatus.lastUpdatedCount,
+        }),
+      };
+    }
+    return {
+      tone: 'idle' as const,
+      text: t('studio.settings.cookieSyncStatusIdle', { source: sourceLabel }),
+    };
+  })();
 
   const handleImportCookies = async (browser: 'chrome' | 'edge') => {
     if (busyAction) return;
@@ -256,68 +308,105 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
 
             <div
-              className={`sc-card p-3.5 space-y-3 ${
+              className={`sc-card overflow-hidden divide-y divide-[var(--border-subtle)] ${
                 hasBlockedLogin ? 'border-sc-amber-border bg-sc-amber-soft' : ''
               }`}
             >
-              <p className="text-sc-secondary text-[11.5px] leading-relaxed">
-                {t('studio.settings.loginHelperDesc')}
-              </p>
+              <div className="p-3.5 space-y-3">
+                <p className="text-sc-secondary text-[11.5px] leading-relaxed">
+                  {t('studio.settings.loginHelperDesc')}
+                </p>
 
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => void handleOpenExternalLogin()}
-                  data-testid="open-external-login-btn"
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-primary disabled:opacity-50 text-[11.5px] font-medium"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>{t('studio.settings.openSystemBrowser')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => void handleImportCookies('chrome')}
-                  data-testid="import-chrome-cookies-btn"
-                  className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
-                >
-                  {busyAction === 'chrome' ? 'Importing Chrome…' : t('studio.settings.importFromChrome')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => void handleImportCookies('edge')}
-                  data-testid="import-edge-cookies-btn"
-                  className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
-                >
-                  {busyAction === 'edge' ? 'Importing Edge…' : t('studio.settings.importFromEdge')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() => void handleClearAuthCookies()}
-                  data-testid="clear-auth-cookies-btn"
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-ghost disabled:opacity-50 text-[11.5px]"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{busyAction === 'clear-auth' ? 'Clearing…' : t('studio.settings.clearAuthCache')}</span>
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleOpenExternalLogin()}
+                    data-testid="open-external-login-btn"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-primary disabled:opacity-50 text-[11.5px] font-medium"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{t('studio.settings.openSystemBrowser')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleImportCookies('chrome')}
+                    data-testid="import-chrome-cookies-btn"
+                    className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
+                  >
+                    {busyAction === 'chrome' ? 'Importing Chrome…' : t('studio.settings.importFromChrome')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleImportCookies('edge')}
+                    data-testid="import-edge-cookies-btn"
+                    className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
+                  >
+                    {busyAction === 'edge' ? 'Importing Edge…' : t('studio.settings.importFromEdge')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleClearAuthCookies()}
+                    data-testid="clear-auth-cookies-btn"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-ghost disabled:opacity-50 text-[11.5px]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{busyAction === 'clear-auth' ? 'Clearing…' : t('studio.settings.clearAuthCache')}</span>
+                  </button>
+                </div>
+
+                {cookieStatus && (
+                  <div
+                    className={`p-2.5 rounded-[9px] border text-[11px] leading-relaxed ${
+                      cookieStatus.ok === true
+                        ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
+                        : cookieStatus.ok === false
+                          ? 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
+                          : 'bg-sc-accent-soft border-sc-accent-border text-sc-accent-text'
+                    }`}
+                  >
+                    {cookieStatus.message}
+                  </div>
+                )}
               </div>
 
-              {cookieStatus && (
-                <div
-                  className={`p-2.5 rounded-[9px] border text-[11px] leading-relaxed ${
-                    cookieStatus.ok === true
-                      ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
-                      : cookieStatus.ok === false
-                        ? 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
-                        : 'bg-sc-accent-soft border-sc-accent-border text-sc-accent-text'
-                  }`}
-                >
-                  {cookieStatus.message}
-                </div>
-              )}
+              <div data-testid="cookie-sync-toggle">
+                <SwitchRow
+                  label={t('studio.settings.cookieSyncToggle')}
+                  description={t('studio.settings.cookieSyncHint')}
+                  checked={preferences.cookieSyncEnabled}
+                  tone="emerald"
+                  onChange={async checked =>
+                    onStateChange(await api.updatePreferences({ cookieSyncEnabled: checked }))
+                  }
+                />
+                {cookieSyncSummary && (
+                  <div
+                    data-testid="cookie-sync-status"
+                    className="px-3 pb-2.5 -mt-0.5 flex items-center gap-1.5 text-[11px] leading-snug"
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        cookieSyncSummary.tone === 'ok'
+                          ? 'bg-[var(--emerald-solid)]'
+                          : cookieSyncSummary.tone === 'warn'
+                            ? 'bg-[var(--amber-solid)]'
+                            : 'bg-sc-faint'
+                      }`}
+                    />
+                    <span
+                      className={
+                        cookieSyncSummary.tone === 'warn' ? 'text-sc-amber' : 'text-sc-muted'
+                      }
+                    >
+                      {cookieSyncSummary.text}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </section>
 

@@ -21,13 +21,17 @@ import {
   configureAiWorkspaceSession,
   decryptMacChromiumCookieValue,
   deriveMacChromiumCookieKey,
+  GOOGLE_ROTATING_COOKIE_SPECS,
   importSystemBrowserCookies,
   isAuthPageUrl,
   isDedicatedAuthHost,
   isLoginBlockedPage,
   locateBrowserCookieDbs,
   resolveChatWindowOpenAction,
+  syncGoogleRotatingCookies,
 } from '@main/window/clean-session';
+import { CookieSyncManager, type CookieSyncRuntimeConfig, type PowerMonitorLike } from '@main/window/cookie-sync-manager';
+import { SecretVault, type SafeStorageLike } from '@main/storage/secret-vault';
 
 const tmpDirs: string[] = [];
 
@@ -48,6 +52,7 @@ function encryptMacV10Cookie(password: string, hostKey: string, plaintext: strin
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   while (tmpDirs.length > 0) {
     fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
   }
@@ -204,13 +209,21 @@ describe('macOS Browser Session Cookie Importer', () => {
       },
     } as unknown as Session;
 
+    const captured: { key: Buffer | null; profileName: string } = { key: null, profileName: '' };
     const result = await importSystemBrowserCookies(fakeSession, 'chrome', undefined, {
       baseDirOverride: baseDir,
       macSafeStoragePasswordOverride: password,
+      onDerivedMacAesKey: (key, profileName) => {
+        captured.key = Buffer.from(key);
+        captured.profileName = profileName;
+      },
     });
 
     expect(result.ok).toBe(true);
     expect(result.importedCount).toBe(3);
+    expect(result.profileName).toBe('Profile 1');
+    expect(captured.profileName).toBe('Profile 1');
+    expect(captured.key?.equals(deriveMacChromiumCookieKey(password))).toBe(true);
     expect(flushStore).toHaveBeenCalledTimes(1);
 
     const msCookie = storedCookies.find(c => c.name === 'CopilotAuth');
@@ -473,5 +486,450 @@ describe('Auth Page Isolation, Client Hints Consistency & Auth Cache Clearing', 
         'https://gemini.google.com/app',
       ),
     ).toEqual({ type: 'deny' });
+  });
+});
+
+function createGoogleCookiesTestDb(options: {
+  baseDir: string;
+  profileName?: string;
+  password: string;
+  psidValue: string;
+  rotatingValues: Partial<Record<string, { value: string; expiresSec?: number }>>;
+}): string {
+  const profileName = options.profileName ?? 'Default';
+  const profDir = path.join(options.baseDir, profileName);
+  fs.mkdirSync(profDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(options.baseDir, 'Local State'),
+    JSON.stringify({ profile: { last_used: profileName, last_active_profiles: [profileName] } }),
+    'utf8',
+  );
+
+  const dbPath = path.join(profDir, 'Cookies');
+  const db = new DatabaseSync(dbPath);
+  const defaultExpSec = Math.floor(Date.now() / 1000) + 86400 * 30;
+  const toChromiumUtc = (unixSec: number) => (BigInt(unixSec) + 11_644_473_600n) * 1_000_000n;
+
+  try {
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('CREATE TABLE meta (key LONGVARCHAR NOT NULL UNIQUE PRIMARY KEY, value LONGVARCHAR)');
+    db.prepare("INSERT INTO meta (key, value) VALUES ('version', '24')").run();
+    db.exec(`
+      CREATE TABLE cookies (
+        host_key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        encrypted_value BLOB NOT NULL,
+        path TEXT NOT NULL,
+        is_secure INTEGER NOT NULL,
+        is_httponly INTEGER NOT NULL,
+        expires_utc INTEGER NOT NULL,
+        samesite INTEGER NOT NULL
+      )
+    `);
+
+    const insert = db.prepare(
+      'INSERT INTO cookies (host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+
+    // Anchor cookie (__Secure-1PSID)
+    insert.run(
+      '.google.com',
+      '__Secure-1PSID',
+      '',
+      encryptMacV10Cookie(options.password, '.google.com', options.psidValue, true),
+      '/',
+      1,
+      1,
+      toChromiumUtc(defaultExpSec),
+      0,
+    );
+
+    // Rotating DBSC cookies
+    for (const spec of GOOGLE_ROTATING_COOKIE_SPECS) {
+      const entry = options.rotatingValues[spec.name];
+      if (!entry) continue;
+      insert.run(
+        spec.hostKey,
+        spec.name,
+        '',
+        encryptMacV10Cookie(options.password, spec.hostKey, entry.value, true),
+        '/',
+        1,
+        1,
+        toChromiumUtc(entry.expiresSec ?? defaultExpSec),
+        spec.name.includes('3PSID') ? 0 : 1,
+      );
+    }
+
+    // Non-whitelisted cookies that must never be touched by incremental sync
+    insert.run(
+      '.google.com',
+      'NID',
+      '',
+      encryptMacV10Cookie(options.password, '.google.com', 'nid_should_ignore', true),
+      '/',
+      1,
+      1,
+      toChromiumUtc(defaultExpSec),
+      0,
+    );
+    insert.run(
+      '.claude.ai',
+      'sessionKey',
+      '',
+      encryptMacV10Cookie(options.password, '.claude.ai', 'claude_should_ignore', true),
+      '/',
+      1,
+      1,
+      toChromiumUtc(defaultExpSec),
+      1,
+    );
+  } finally {
+    db.close();
+  }
+
+  return dbPath;
+}
+
+describe('Google DBSC Rotating Cookie Incremental Sync', () => {
+  it('syncs only the 5 whitelisted rotating Google cookies when __Secure-1PSID matches and skips redundant writes', async () => {
+    const baseDir = makeTmpDir();
+    const password = 'dbsc-sync-test-password';
+    const aesKey = deriveMacChromiumCookieKey(password);
+    const expSec = Math.floor(Date.now() / 1000) + 3600 * 12;
+
+    createGoogleCookiesTestDb({
+      baseDir,
+      password,
+      psidValue: 'anchor_psid_same_account',
+      rotatingValues: {
+        '__Secure-1PSIDTS': { value: 'ts1_new', expiresSec: expSec },
+        '__Secure-3PSIDTS': { value: 'ts3_new', expiresSec: expSec },
+        '__Secure-1PSIDRTS': { value: 'rts1_new', expiresSec: expSec },
+        '__Secure-3PSIDRTS': { value: 'rts3_new', expiresSec: expSec },
+        '__Host-GAPSTS': { value: 'gapsts_new', expiresSec: expSec },
+      },
+    });
+
+    const jar: Array<Partial<Electron.Cookie>> = [
+      { domain: '.google.com', name: '__Secure-1PSID', value: 'anchor_psid_same_account', path: '/', expirationDate: expSec },
+      { domain: '.google.com', name: '__Secure-1PSIDTS', value: 'ts1_old', path: '/', expirationDate: expSec - 600 },
+      { domain: '.google.com', name: '__Secure-3PSIDTS', value: 'ts3_old', path: '/', expirationDate: expSec - 600 },
+      { domain: '.google.com', name: '__Secure-1PSIDRTS', value: 'rts1_old', path: '/', expirationDate: expSec - 600 },
+      { domain: '.google.com', name: '__Secure-3PSIDRTS', value: 'rts3_old', path: '/', expirationDate: expSec - 600 },
+      { domain: 'accounts.google.com', name: '__Host-GAPSTS', value: 'gapsts_old', path: '/', expirationDate: expSec - 600 },
+    ];
+
+    const setCalls: CookiesSetDetails[] = [];
+    const getSpy = vi.fn(async () => jar as Electron.Cookie[]);
+    const setSpy = vi.fn(async (details: CookiesSetDetails) => {
+      setCalls.push(details);
+      const dom = details.domain ?? new URL(details.url).hostname;
+      const idx = jar.findIndex(c => c.domain === dom && c.name === details.name && (c.path || '/') === (details.path || '/'));
+      const updated = {
+        domain: dom,
+        name: details.name,
+        value: details.value,
+        path: details.path || '/',
+        expirationDate: details.expirationDate,
+      };
+      if (idx >= 0) jar[idx] = updated;
+      else jar.push(updated);
+    });
+    const flushStore = vi.fn(async () => {});
+    const fakeSession = { cookies: { get: getSpy, set: setSpy, flushStore } } as unknown as Session;
+
+    // 1. First sync updates all 5 rotating cookies and never touches __Secure-1PSID / NID / claude.ai
+    const res1 = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      profileName: 'Default',
+      macAesKey: aesKey,
+    });
+    expect(res1.ok).toBe(true);
+    expect(res1.status).toBe('synced');
+    expect(res1.updatedCount).toBe(5);
+    expect(res1.dbMtimeMs).toBeGreaterThan(0);
+    expect(flushStore).toHaveBeenCalledTimes(1);
+    expect(setCalls.map(c => c.name).sort()).toEqual([
+      '__Host-GAPSTS',
+      '__Secure-1PSIDRTS',
+      '__Secure-1PSIDTS',
+      '__Secure-3PSIDRTS',
+      '__Secure-3PSIDTS',
+    ]);
+    const gapstsCall = setCalls.find(c => c.name === '__Host-GAPSTS');
+    expect(gapstsCall?.domain).toBeUndefined();
+    expect(gapstsCall?.url).toBe('https://accounts.google.com/');
+
+    // 2. Short-circuit when dbMtimeMs has not advanced (should not even call ses.cookies.get)
+    getSpy.mockClear();
+    setSpy.mockClear();
+    flushStore.mockClear();
+    const res2 = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      profileName: 'Default',
+      macAesKey: aesKey,
+      lastDbMtimeMs: res1.dbMtimeMs,
+    });
+    expect(res2.status).toBe('unchanged');
+    expect(res2.updatedCount).toBe(0);
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
+
+    // 3. Forced re-read with identical values & expiry -> zero redundant writes
+    const res3 = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      profileName: 'Default',
+      macAesKey: aesKey,
+      lastDbMtimeMs: res1.dbMtimeMs,
+      force: true,
+    });
+    expect(res3.status).toBe('unchanged');
+    expect(res3.updatedCount).toBe(0);
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).not.toHaveBeenCalled();
+    expect(flushStore).not.toHaveBeenCalled();
+  });
+
+  it('skips all writes with account-mismatch when __Secure-1PSID differs between browser and Studio', async () => {
+    const baseDir = makeTmpDir();
+    const password = 'dbsc-mismatch-password';
+    const aesKey = deriveMacChromiumCookieKey(password);
+
+    createGoogleCookiesTestDb({
+      baseDir,
+      password,
+      psidValue: 'chrome_account_B',
+      rotatingValues: {
+        '__Secure-1PSIDTS': { value: 'ts1_from_account_B' },
+      },
+    });
+
+    const setSpy = vi.fn(async () => {});
+    const fakeSession = {
+      cookies: {
+        get: vi.fn(async () => [
+          { domain: '.google.com', name: '__Secure-1PSID', value: 'studio_account_A', path: '/' },
+        ]),
+        set: setSpy,
+        flushStore: vi.fn(async () => {}),
+      },
+    } as unknown as Session;
+
+    const res = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      macAesKey: aesKey,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.status).toBe('account-mismatch');
+    expect(res.updatedCount).toBe(0);
+    expect(setSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns needs-reauth when cached AES key is missing or fails to decrypt encrypted cookies', async () => {
+    const baseDir = makeTmpDir();
+    const password = 'dbsc-reauth-password';
+
+    createGoogleCookiesTestDb({
+      baseDir,
+      password,
+      psidValue: 'anchor_psid',
+      rotatingValues: {
+        '__Secure-1PSIDTS': { value: 'ts1_val' },
+      },
+    });
+
+    const fakeSession = {
+      cookies: {
+        get: vi.fn(async () => []),
+        set: vi.fn(async () => {}),
+        flushStore: vi.fn(async () => {}),
+      },
+    } as unknown as Session;
+
+    const missingKeyRes = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      macAesKey: null,
+    });
+    expect(missingKeyRes.ok).toBe(false);
+    expect(missingKeyRes.status).toBe('needs-reauth');
+
+    const wrongKeyRes = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      macAesKey: deriveMacChromiumCookieKey('wrong-password'),
+    });
+    expect(wrongKeyRes.ok).toBe(false);
+    expect(wrongKeyRes.status).toBe('needs-reauth');
+  });
+});
+
+describe('CookieSyncManager Scheduler & Key Lifecycle', () => {
+  function createTestVault(dir: string): SecretVault {
+    const mockSafeStorage: SafeStorageLike = {
+      isEncryptionAvailable: () => true,
+      encryptString: plain => Buffer.from(`enc:${plain}`, 'utf8'),
+      decryptString: buf => {
+        const text = buf.toString('utf8');
+        if (!text.startsWith('enc:')) throw new Error('bad ciphertext');
+        return text.slice(4);
+      },
+    };
+    return new SecretVault(path.join(dir, 'secrets.vault.json'), mockSafeStorage);
+  }
+
+  function createFakePowerMonitor() {
+    const listeners = new Set<() => void>();
+    const monitor: PowerMonitorLike & { emitResume: () => void; listenerCount: () => number } = {
+      on: (_event, listener) => {
+        listeners.add(listener);
+      },
+      removeListener: (_event, listener) => {
+        listeners.delete(listener);
+      },
+      emitResume: () => {
+        for (const fn of listeners) fn();
+      },
+      listenerCount: () => listeners.size,
+    };
+    return monitor;
+  }
+
+  it('persists derived key in SecretVault, syncs on startup/interval/resume, and cleans up on dispose', async () => {
+    vi.useFakeTimers();
+    const dir = makeTmpDir();
+    const vault = createTestVault(dir);
+    const powerMonitor = createFakePowerMonitor();
+    const aesKey = deriveMacChromiumCookieKey('manager-test-pass');
+
+    let runtimeCfg: CookieSyncRuntimeConfig = {
+      enabled: true,
+      browser: 'chrome',
+      profileName: 'Default',
+    };
+
+    const syncFn = vi.fn<typeof syncGoogleRotatingCookies>(async () => ({
+      ok: true,
+      status: 'synced' as const,
+      updatedCount: 2,
+      profileName: 'Default',
+      dbMtimeMs: 1_700_000_000_000,
+    }));
+    const onStatusChanged = vi.fn();
+
+    const manager1 = new CookieSyncManager({
+      aiSession: {} as Session,
+      vault,
+      getSyncConfig: () => runtimeCfg,
+      onStatusChanged,
+      intervalMs: 60_000,
+      resumeDelayMs: 8_000,
+      syncFn,
+      powerMonitorLike: powerMonitor,
+    });
+
+    manager1.recordManualImport('chrome', aesKey);
+    expect(manager1.getStatus().hasCachedKey).toBe(true);
+    expect(vault.has('cookie-sync:mac-aes-key:chrome')).toBe(true);
+    manager1.dispose();
+    expect(powerMonitor.listenerCount()).toBe(0);
+
+    // Simulate app restart with a fresh CookieSyncManager reading the key from SecretVault
+    const manager2 = new CookieSyncManager({
+      aiSession: {} as Session,
+      vault,
+      getSyncConfig: () => runtimeCfg,
+      onStatusChanged,
+      intervalMs: 60_000,
+      resumeDelayMs: 8_000,
+      syncFn,
+      powerMonitorLike: powerMonitor,
+    });
+
+    manager2.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncFn).toHaveBeenCalledTimes(1);
+    expect(syncFn.mock.calls[0]?.[2]?.macAesKey?.equals(aesKey)).toBe(true);
+    expect(syncFn.mock.calls[0]?.[2]?.force).toBe(true);
+    expect(manager2.getStatus().lastResult).toBe('synced');
+    expect(manager2.getStatus().lastUpdatedCount).toBe(2);
+
+    // Next scheduled interval triggers with force=false and cached lastDbMtimeMs
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(syncFn).toHaveBeenCalledTimes(2);
+    expect(syncFn.mock.calls[1]?.[2]?.force).toBe(false);
+    expect(syncFn.mock.calls[1]?.[2]?.lastDbMtimeMs).toBe(1_700_000_000_000);
+
+    // OS resume triggers forced sync after resumeDelayMs
+    powerMonitor.emitResume();
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(syncFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(syncFn).toHaveBeenCalledTimes(3);
+    expect(syncFn.mock.calls[2]?.[2]?.force).toBe(true);
+
+    // Dispose detaches listener and cancels future intervals
+    manager2.dispose();
+    expect(powerMonitor.listenerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(syncFn).toHaveBeenCalledTimes(3);
+    runtimeCfg = { enabled: false, browser: null, profileName: '' };
+    expect(runtimeCfg.enabled).toBe(false);
+  });
+
+  it('clears cached key and pauses scheduling on needs-reauth, and backs off on transient errors', async () => {
+    vi.useFakeTimers();
+    const dir = makeTmpDir();
+    const vault = createTestVault(dir);
+    const powerMonitor = createFakePowerMonitor();
+    const aesKey = deriveMacChromiumCookieKey('reauth-mgr-pass');
+
+    const syncFn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 'error' as const,
+        updatedCount: 0,
+        error: 'SQLITE_BUSY',
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 'needs-reauth' as const,
+        updatedCount: 0,
+        error: 'Key rotated',
+      });
+
+    const manager = new CookieSyncManager({
+      aiSession: {} as Session,
+      vault,
+      getSyncConfig: () => ({ enabled: true, browser: 'chrome', profileName: 'Default' }),
+      intervalMs: 10_000,
+      syncFn,
+      powerMonitorLike: powerMonitor,
+    });
+
+    manager.saveCachedKey('chrome', aesKey);
+    manager.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncFn).toHaveBeenCalledTimes(1);
+    expect(manager.getStatus().lastResult).toBe('error');
+
+    // First error backs off to 2x interval (20s), not 10s
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(syncFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(syncFn).toHaveBeenCalledTimes(2);
+
+    // Second response was needs-reauth: key deleted from vault and timer stopped
+    expect(manager.getStatus().lastResult).toBe('needs-reauth');
+    expect(manager.getStatus().hasCachedKey).toBe(false);
+    expect(vault.has('cookie-sync:mac-aes-key:chrome')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(syncFn).toHaveBeenCalledTimes(2);
+
+    manager.clearCachedKeys();
+    expect(powerMonitor.listenerCount()).toBe(0);
+    manager.dispose();
   });
 });

@@ -63,6 +63,7 @@ import {
   configurePreviewSandboxSession,
   importSystemBrowserCookies,
 } from './window/clean-session';
+import { CookieSyncManager } from './window/cookie-sync-manager';
 import { ChatTabRegistry, PreviewTabRegistry } from './window/tab-manager';
 import { buildTrayMenuTemplate, resolveMainLocale } from './window/tray-menu';
 import { WorkspaceWindow } from './window/workspace-window';
@@ -271,6 +272,8 @@ async function bootstrapApplication(): Promise<void> {
   let mcpHub!: UnifiedMcpHub;
   // eslint-disable-next-line prefer-const
   let jobTracker!: JobTracker;
+  // eslint-disable-next-line prefer-const
+  let cookieSyncManager!: CookieSyncManager;
 
   const getResolvedWorkspaceContext = () => {
     const cfg = configStore.get();
@@ -336,6 +339,7 @@ async function bootstrapApplication(): Promise<void> {
       gitBranches,
       updateReadyVersion,
       inFlightToolCalls: mcpHub.getInFlightToolCalls(),
+      cookieSyncStatus: cookieSyncManager.getStatus(),
     };
   };
 
@@ -451,6 +455,21 @@ async function bootstrapApplication(): Promise<void> {
     onChange: scheduleBroadcast,
   });
   mcpHub.attachJobTracker(jobTracker);
+
+  cookieSyncManager = new CookieSyncManager({
+    aiSession,
+    vault,
+    logManager,
+    getSyncConfig: () => {
+      const p = configStore.get().preferences;
+      return {
+        enabled: p.cookieSyncEnabled,
+        browser: p.cookieSyncBrowser,
+        profileName: p.cookieSyncProfile,
+      };
+    },
+    onStatusChanged: scheduleBroadcast,
+  });
 
   // Create native BaseWindow + Shell WebContentsView
   const initialConfig = configStore.get();
@@ -674,6 +693,17 @@ async function bootstrapApplication(): Promise<void> {
       });
       if (patch.autoLaunch !== undefined) {
         applyAutoLaunchSetting(updated.preferences.autoLaunch);
+      }
+      if (
+        patch.cookieSyncEnabled !== undefined ||
+        patch.cookieSyncBrowser !== undefined ||
+        patch.cookieSyncProfile !== undefined
+      ) {
+        if (patch.cookieSyncEnabled === false) {
+          cookieSyncManager.clearCachedKeys();
+        } else {
+          cookieSyncManager.reconfigure(true);
+        }
       }
       workspaceWindow?.updateLayout({
         sidebarCollapsed: updated.preferences.sidebarCollapsed,
@@ -1455,9 +1485,30 @@ async function bootstrapApplication(): Promise<void> {
   );
 
   ipcRouter.handle(IPC_CHANNELS.SHELL_COOKIES_IMPORT, ['shell'], async (_event, browser: 'chrome' | 'edge') => {
-    const result = await importSystemBrowserCookies(aiSession, browser, logManager);
-    if (result.ok && result.importedCount > 0) {
-      chatTabs.reloadAllTabs();
+    const captured: { key: Buffer | null; profile: string } = { key: null, profile: '' };
+    const result = await importSystemBrowserCookies(aiSession, browser, logManager, {
+      onDerivedMacAesKey: (key, profileName) => {
+        captured.key = Buffer.from(key);
+        captured.profile = profileName;
+      },
+    });
+    try {
+      if (result.ok && result.importedCount > 0) {
+        const resolvedProfile = result.profileName || captured.profile || '';
+        await configStore.update(draft => {
+          draft.preferences.cookieSyncEnabled = true;
+          draft.preferences.cookieSyncBrowser = browser;
+          draft.preferences.cookieSyncProfile = resolvedProfile;
+        });
+        cookieSyncManager.recordManualImport(browser, captured.key);
+        chatTabs.reloadAllTabs();
+        scheduleBroadcast();
+      }
+    } finally {
+      if (captured.key) {
+        captured.key.fill(0);
+        captured.key = null;
+      }
     }
     return result;
   });
@@ -1465,7 +1516,12 @@ async function bootstrapApplication(): Promise<void> {
   ipcRouter.handle(IPC_CHANNELS.SHELL_COOKIES_CLEAR_AUTH, ['shell'], async () => {
     const result = await clearAuthSessionCookies(aiSession, logManager);
     if (result.ok) {
+      await configStore.update(draft => {
+        draft.preferences.cookieSyncEnabled = false;
+      });
+      cookieSyncManager.clearCachedKeys();
       chatTabs.reloadAllTabs();
+      scheduleBroadcast();
     }
     return result;
   });
@@ -1520,6 +1576,7 @@ async function bootstrapApplication(): Promise<void> {
   });
 
   // Start background subsystems asynchronously
+  cookieSyncManager.start();
   void runtimeSupervisor.start();
   void mcpHub.syncExternalUpstreams();
   void rtkStatsReader.readSummary().then(summary => {
@@ -1552,6 +1609,7 @@ async function bootstrapApplication(): Promise<void> {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
       logManager.info('studio-main', 'Performing graceful shutdown and child process cleanup...');
+      cookieSyncManager.dispose();
       jobTracker.dispose();
       await Promise.allSettled([
         mcpHub.dispose(),

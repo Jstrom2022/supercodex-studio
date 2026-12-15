@@ -546,6 +546,16 @@ export const en = {
   'studio.settings.importFromChrome': 'Import from Chrome',
   'studio.settings.importFromEdge': 'Import from Edge',
   'studio.settings.clearAuthCache': 'Clear Auth Cache & Retry',
+  'studio.settings.cookieSyncToggle': 'Auto-keep Google session alive',
+  'studio.settings.cookieSyncHint':
+    'Silently syncs Chrome/Edge rotating Google DBSC cookies every 5 min without reloading tabs (requires Chrome/Edge to stay open).',
+  'studio.settings.cookieSyncStatusSynced': 'Source: {source} · Last synced at {time} ({count} updated)',
+  'studio.settings.cookieSyncStatusIdle': 'Source: {source} · Waiting for next sync cycle',
+  'studio.settings.cookieSyncStatusMismatch':
+    'Source: {source} · Skipped: Google account differs from current browser session',
+  'studio.settings.cookieSyncStatusNeedsReauth':
+    'Import from Chrome or Edge once to authorize silent background cookie sync.',
+  'studio.settings.cookieSyncStatusError': 'Source: {source} · Sync paused/failed: {error}',
   'studio.topbar.loginBlocked': 'Sign-in blocked · Fix login',
   'studio.settings.about': 'About & Licenses',
   'studio.newTab.title': 'Open AI Workspace',
