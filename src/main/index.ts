@@ -29,6 +29,7 @@ import {
   type InjectInstructionPayload,
   type LegacyDetectionResult,
   type LogStreamEntry,
+  type MacPrivacySettingsPane,
   type McpUpstreamConfig,
   type MuseAccountAddInput,
   type MuseAccountPatchInput,
@@ -62,6 +63,7 @@ import { LogManager } from './storage/log-manager';
 import { SecretVault } from './storage/secret-vault';
 import {
   buildCleanChromeUserAgent,
+  buildMacPrivacySettingsUrl,
   clearAuthSessionCookies,
   clearWorkspaceWebCache,
   configureAiWorkspaceSession,
@@ -325,6 +327,9 @@ async function bootstrapApplication(): Promise<void> {
     };
   };
 
+  const currentOsVersion =
+    typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : os.release();
+
   const buildShellSnapshot = (): ShellStateSnapshot => {
     const cfg = configStore.get();
     const gitBranches: Record<string, string | null> = {};
@@ -334,6 +339,7 @@ async function bootstrapApplication(): Promise<void> {
 
     return {
       appVersion: app.getVersion(),
+      osVersion: currentOsVersion,
       config: cfg,
       runtime: runtimeSupervisor.getStatus(),
       tabs: chatTabs.getTabsDto(),
@@ -920,9 +926,7 @@ async function bootstrapApplication(): Promise<void> {
     const check = validateProjectPath(rawDirPath);
     if (!check.ok || !check.normalizedPath) {
       if (check.errorCode === 'MAC_TCC_DENIED' && process.platform === 'darwin') {
-        void shell.openExternal(
-          'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders',
-        );
+        void shell.openExternal(buildMacPrivacySettingsUrl('files-and-folders', currentOsVersion));
       }
       return { ok: false, error: check.error || 'Invalid directory path.', state: buildShellSnapshot() };
     }
@@ -1569,6 +1573,26 @@ async function bootstrapApplication(): Promise<void> {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
+
+  ipcRouter.handle(
+    IPC_CHANNELS.SHELL_OPEN_MAC_PRIVACY_SETTINGS,
+    ['shell'],
+    async (_event, pane: MacPrivacySettingsPane) => {
+      if (process.platform !== 'darwin') {
+        return { ok: false, error: 'macOS Privacy & Security settings are only available on macOS.' };
+      }
+      if (pane !== 'files-and-folders' && pane !== 'full-disk-access') {
+        return { ok: false, error: 'Unsupported privacy settings pane.' };
+      }
+      const url = buildMacPrivacySettingsUrl(pane, currentOsVersion);
+      try {
+        await shell.openExternal(url);
+        return { ok: true, url };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  );
 
   ipcRouter.handle(
     IPC_CHANNELS.SHELL_LEGAL_READ_DOC,

@@ -7,7 +7,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shell, type CookiesSetDetails, type Session, type WebContents } from 'electron';
-import { isAuthPageUrl, isDedicatedAuthHost, isLoginBlockedPage } from '@shared';
+import {
+  isAuthPageUrl,
+  isDedicatedAuthHost,
+  isLoginBlockedPage,
+  type BrowserCookieImportErrorCode,
+  type ImportBrowserCookiesResultDto,
+  type MacPrivacySettingsPane,
+} from '@shared';
 import type { LogManager } from '../storage/log-manager';
 
 export { isAuthPageUrl, isDedicatedAuthHost, isLoginBlockedPage };
@@ -353,7 +360,10 @@ export function attachOAuthWindowHandler(
   });
 }
 
-function getBrowserBaseDir(browser: 'chrome' | 'edge', platform: NodeJS.Platform = process.platform): string {
+export function getBrowserBaseDir(
+  browser: 'chrome' | 'edge',
+  platform: NodeJS.Platform = process.platform,
+): string {
   const home = os.homedir();
   if (platform === 'darwin') {
     return browser === 'chrome'
@@ -371,8 +381,40 @@ function getBrowserBaseDir(browser: 'chrome' | 'edge', platform: NodeJS.Platform
     : path.join(home, '.config', 'microsoft-edge');
 }
 
-function resolveProfileOrder(baseDir: string): string[] {
+/**
+ * Builds the System Settings deep-link URL for macOS Privacy & Security panes.
+ * Uses the modern Settings extension scheme on macOS 13+ (including macOS 27.3),
+ * with legacy fallback for macOS 12 and earlier.
+ */
+export function buildMacPrivacySettingsUrl(pane: MacPrivacySettingsPane, osVersion?: string): string {
+  const anchor = pane === 'full-disk-access' ? 'Privacy_AllFiles' : 'Privacy_FilesAndFolders';
+  const majorMatch = typeof osVersion === 'string' ? osVersion.trim().match(/^(\d+)/) : null;
+  const major = majorMatch ? Number(majorMatch[1]) : Number.NaN;
+  const useLegacyScheme = Number.isFinite(major) && major > 0 && major < 13;
+  const bundleId = useLegacyScheme
+    ? 'com.apple.preference.security'
+    : 'com.apple.settings.PrivacySecurity.extension';
+  return `x-apple.systempreferences:${bundleId}?${anchor}`;
+}
+
+export function isPermissionDeniedError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'object') {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EPERM' || code === 'EACCES') return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b(?:EPERM|EACCES)\b|operation not permitted|permission denied/i.test(msg);
+}
+
+function resolveProfileOrder(baseDir: string): { profiles: string[]; permissionDeniedError: string | null } {
   const ordered: string[] = [];
+  let permissionDeniedError: string | null = null;
+  const recordPermissionError = (err: unknown) => {
+    if (!permissionDeniedError && isPermissionDeniedError(err)) {
+      permissionDeniedError = err instanceof Error ? err.message : String(err);
+    }
+  };
   const pushUnique = (name: string | undefined | null) => {
     if (!name || typeof name !== 'string') return;
     const trimmed = name.trim();
@@ -382,22 +424,21 @@ function resolveProfileOrder(baseDir: string): string[] {
 
   try {
     const localStatePath = path.join(baseDir, 'Local State');
-    if (fs.existsSync(localStatePath)) {
-      const parsed = JSON.parse(fs.readFileSync(localStatePath, 'utf8')) as {
-        profile?: {
-          last_used?: string;
-          last_active_profiles?: string[];
-        };
+    const raw = fs.readFileSync(localStatePath, 'utf8');
+    const parsed = JSON.parse(raw) as {
+      profile?: {
+        last_used?: string;
+        last_active_profiles?: string[];
       };
-      pushUnique(parsed.profile?.last_used);
-      if (Array.isArray(parsed.profile?.last_active_profiles)) {
-        for (const prof of parsed.profile.last_active_profiles) {
-          pushUnique(prof);
-        }
+    };
+    pushUnique(parsed.profile?.last_used);
+    if (Array.isArray(parsed.profile?.last_active_profiles)) {
+      for (const prof of parsed.profile.last_active_profiles) {
+        pushUnique(prof);
       }
     }
-  } catch {
-    // Ignore unreadable or malformed Local State
+  } catch (err) {
+    recordPermissionError(err);
   }
 
   pushUnique('Default');
@@ -411,40 +452,56 @@ function resolveProfileOrder(baseDir: string): string[] {
         pushUnique(entry.name);
       }
     }
-  } catch {
-    // Ignore directory read failure
+  } catch (err) {
+    recordPermissionError(err);
   }
 
-  return ordered;
+  return { profiles: ordered, permissionDeniedError };
+}
+
+function inspectBrowserCookieDbs(
+  browser: 'chrome' | 'edge',
+  baseDirOverride?: string,
+  platform: NodeJS.Platform = process.platform,
+): {
+  baseDir: string;
+  located: Array<{ dbPath: string; profileName: string }>;
+  permissionDeniedError: string | null;
+} {
+  const baseDir = baseDirOverride || getBrowserBaseDir(browser, platform);
+  const { profiles, permissionDeniedError: orderPermErr } = resolveProfileOrder(baseDir);
+  let permissionDeniedError = orderPermErr;
+  const located: Array<{ dbPath: string; profileName: string }> = [];
+
+  for (const profileName of profiles) {
+    const candidates =
+      platform === 'win32'
+        ? [path.join(baseDir, profileName, 'Network', 'Cookies'), path.join(baseDir, profileName, 'Cookies')]
+        : [path.join(baseDir, profileName, 'Cookies'), path.join(baseDir, profileName, 'Network', 'Cookies')];
+
+    for (const candidate of candidates) {
+      try {
+        const stat = fs.statSync(candidate);
+        if (stat.isFile() && stat.size > 0) {
+          located.push({ dbPath: candidate, profileName });
+          break;
+        }
+      } catch (err) {
+        if (!permissionDeniedError && isPermissionDeniedError(err)) {
+          permissionDeniedError = err instanceof Error ? err.message : String(err);
+        }
+      }
+    }
+  }
+
+  return { baseDir, located, permissionDeniedError };
 }
 
 export function locateBrowserCookieDbs(
   browser: 'chrome' | 'edge',
   baseDirOverride?: string,
 ): Array<{ dbPath: string; profileName: string }> {
-  const base = baseDirOverride || getBrowserBaseDir(browser);
-  const profiles = resolveProfileOrder(base);
-  const found: Array<{ dbPath: string; profileName: string }> = [];
-
-  for (const profileName of profiles) {
-    const candidates =
-      process.platform === 'win32'
-        ? [path.join(base, profileName, 'Network', 'Cookies'), path.join(base, profileName, 'Cookies')]
-        : [path.join(base, profileName, 'Cookies'), path.join(base, profileName, 'Network', 'Cookies')];
-
-    for (const candidate of candidates) {
-      try {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 0) {
-          found.push({ dbPath: candidate, profileName });
-          break;
-        }
-      } catch {
-        // Skip inaccessible candidates
-      }
-    }
-  }
-
-  return found;
+  return inspectBrowserCookieDbs(browser, baseDirOverride).located;
 }
 
 export function locateBrowserCookieDb(
@@ -587,16 +644,17 @@ export interface ImportCookiesOptions {
   baseDirOverride?: string;
   /** Optional override for tests: bypasses `/usr/bin/security` and supplies a Safe Storage password directly. */
   macSafeStoragePasswordOverride?: string;
+  /** Optional override for tests: simulates macOS Keychain lookup result without invoking `/usr/bin/security`. */
+  macKeychainLookupOverride?: (
+    browser: 'chrome' | 'edge',
+  ) => Promise<{ ok: true; password: string } | { ok: false; error: string }>;
+  /** Optional override for tests: simulates host platform (defaults to `process.platform`). */
+  platformOverride?: NodeJS.Platform;
   /** Optional callback receiving the derived macOS AES key and matched profile after successful decryption. */
   onDerivedMacAesKey?: (key: Buffer, profileName: string) => void;
 }
 
-export interface ImportCookiesResult {
-  ok: boolean;
-  importedCount: number;
-  message: string;
-  profileName?: string;
-}
+export type ImportCookiesResult = ImportBrowserCookiesResultDto;
 
 interface RawCookieRow {
   host_key: string;
@@ -743,12 +801,35 @@ export async function importSystemBrowserCookies(
   logManager?: LogManager,
   options?: ImportCookiesOptions,
 ): Promise<ImportCookiesResult> {
+  const platform = options?.platformOverride ?? process.platform;
+  const isMac = platform === 'darwin';
   const browserLabel = browser === 'chrome' ? 'Google Chrome' : 'Microsoft Edge';
-  const locatedList = locateBrowserCookieDbs(browser, options?.baseDirOverride);
+  const inspected = inspectBrowserCookieDbs(browser, options?.baseDirOverride, platform);
+  const locatedList = inspected.located;
+  const browserDataDir = inspected.baseDir;
+
   if (locatedList.length === 0) {
+    if (inspected.permissionDeniedError) {
+      logManager?.warn(
+        'studio-main',
+        `Permission denied while locating ${browserLabel} cookies: ${inspected.permissionDeniedError}`,
+      );
+      const errorCode: BrowserCookieImportErrorCode = isMac ? 'MAC_APP_DATA_DENIED' : 'READ_ERROR';
+      return {
+        ok: false,
+        importedCount: 0,
+        errorCode,
+        browserDataDir,
+        message: isMac
+          ? `macOS blocked access to ${browserLabel} data (${inspected.permissionDeniedError}). Allow ${browserLabel} data access in System Settings -> Privacy & Security -> Files & Folders (or choose the ${browserLabel} folder in Full Disk Access), then retry.`
+          : `Unable to read ${browserLabel} Cookies database (${inspected.permissionDeniedError}).`,
+      };
+    }
     return {
       ok: false,
       importedCount: 0,
+      errorCode: 'DB_NOT_FOUND',
+      browserDataDir,
       message: `No local ${browserLabel} Cookies database found on this machine.`,
     };
   }
@@ -757,6 +838,7 @@ export async function importSystemBrowserCookies(
   let dbMetaVersion: number | undefined;
   let matchedRows: RawCookieRow[] = [];
   let lastReadError: string | null = null;
+  let sawPermissionError = Boolean(inspected.permissionDeniedError);
 
   for (const candidate of locatedList) {
     try {
@@ -780,21 +862,33 @@ export async function importSystemBrowserCookies(
       }
     } catch (err) {
       lastReadError = err instanceof Error ? err.message : String(err);
+      if (isPermissionDeniedError(err)) {
+        sawPermissionError = true;
+      }
     }
   }
 
   if (matchedRows.length === 0) {
     if (lastReadError) {
       logManager?.warn('studio-main', `Failed to inspect ${browserLabel} cookies: ${lastReadError}`);
+      const errorCode: BrowserCookieImportErrorCode =
+        isMac && sawPermissionError ? 'MAC_APP_DATA_DENIED' : 'READ_ERROR';
       return {
         ok: false,
         importedCount: 0,
-        message: `Unable to read ${browserLabel} Cookies database (${lastReadError}). Close ${browserLabel} or grant macOS disk access, or sign in directly in the AI tab.`,
+        errorCode,
+        browserDataDir,
+        message:
+          errorCode === 'MAC_APP_DATA_DENIED'
+            ? `macOS blocked access to ${browserLabel} Cookies database (${lastReadError}). Allow ${browserLabel} data access in System Settings -> Privacy & Security -> Files & Folders (or choose the ${browserLabel} folder in Full Disk Access), then retry.`
+            : `Unable to read ${browserLabel} Cookies database (${lastReadError}). Close ${browserLabel} or grant macOS disk access, or sign in directly in the AI tab.`,
       };
     }
     return {
       ok: false,
       importedCount: 0,
+      errorCode: 'NO_COOKIES',
+      browserDataDir,
       message: `No matching AI platform cookies were found in ${browserLabel} (${selectedProfile}).`,
     };
   }
@@ -807,11 +901,16 @@ export async function importSystemBrowserCookies(
     let macAesKey: Buffer | null = null;
     let macKeychainError: string | null = null;
 
-    if (hasEncryptedRows && (process.platform === 'darwin' || options?.macSafeStoragePasswordOverride)) {
+    if (
+      hasEncryptedRows &&
+      (isMac || options?.macSafeStoragePasswordOverride !== undefined || options?.macKeychainLookupOverride)
+    ) {
       if (options?.macSafeStoragePasswordOverride !== undefined) {
         macAesKey = deriveMacChromiumCookieKey(options.macSafeStoragePasswordOverride);
       } else {
-        const keyRes = await readMacKeychainSafeStoragePassword(browser);
+        const keyRes = options?.macKeychainLookupOverride
+          ? await options.macKeychainLookupOverride(browser)
+          : await readMacKeychainSafeStoragePassword(browser);
         if (keyRes.ok) {
           macAesKey = deriveMacChromiumCookieKey(keyRes.password);
         } else {
@@ -911,7 +1010,9 @@ export async function importSystemBrowserCookies(
       return {
         ok: false,
         importedCount: 0,
-        message: `macOS Keychain authorization is required to decrypt ${browserLabel} cookies (${macKeychainError}). Click Allow in the Keychain prompt and retry, or sign in directly inside the AI tab.`,
+        errorCode: 'MAC_KEYCHAIN_DENIED',
+        browserDataDir,
+        message: `macOS Keychain authorization is required to decrypt ${browserLabel} cookies (${macKeychainError}). Enter your Mac login password and click Allow in the Keychain prompt, then retry.`,
       };
     }
 
@@ -919,6 +1020,8 @@ export async function importSystemBrowserCookies(
       return {
         ok: false,
         importedCount: 0,
+        errorCode: 'DECRYPT_FAILED',
+        browserDataDir,
         message: `Found ${encryptedSkippedCount} OS-encrypted AI cookie(s) in ${browserLabel} (${selectedProfile}) that could not be decrypted on this platform. Please sign in directly inside the AI tab (clean Chrome UA & OAuth popup are pre-enabled).`,
       };
     }
@@ -927,6 +1030,8 @@ export async function importSystemBrowserCookies(
       return {
         ok: false,
         importedCount: 0,
+        errorCode: 'EXPIRED',
+        browserDataDir,
         message: `All matching AI cookies in ${browserLabel} (${selectedProfile}) were expired (${expiredSkippedCount}). Please sign in directly inside the AI tab.`,
       };
     }
@@ -934,6 +1039,8 @@ export async function importSystemBrowserCookies(
     return {
       ok: false,
       importedCount: 0,
+      errorCode: 'NO_COOKIES',
+      browserDataDir,
       message: `No active AI platform cookies could be imported from ${browserLabel} (${selectedProfile}).`,
     };
   } catch (err) {
@@ -942,6 +1049,8 @@ export async function importSystemBrowserCookies(
     return {
       ok: false,
       importedCount: 0,
+      errorCode: isMac && isPermissionDeniedError(err) ? 'MAC_APP_DATA_DENIED' : 'READ_ERROR',
+      browserDataDir,
       message: `Failed to inspect ${browserLabel} cookies: ${msg}`,
     };
   }

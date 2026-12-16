@@ -92,7 +92,9 @@
 1. 点击窗口右上角的 **设置（齿轮图标）**，下滑找到 **AI 登录会话助手**。
 2. 点击 **在系统浏览器中登录**（或直接在系统 Chrome / Edge 浏览器中打开目标 AI 站点并完成账号登录）。
 3. 返回应用，点击 **从 Chrome 导入会话** 或 **从 Edge 导入会话**，即可一键导入登录状态并自动刷新标签页。
-4. 若 macOS 弹出钥匙串授权提示（读取 `Chrome Safe Storage` / `Microsoft Edge Safe Storage`），请点击 **允许** 以完成本地会话解密；若此前直接登录已被拦截，可先点击 **清理认证缓存并重试** 再重新导入。
+4. **macOS 权限说明（已适配 macOS 27.3）**：
+   - **浏览器数据目录授权**：首次点击导入若弹出“允许访问你的 Google Chrome / Microsoft Edge 数据吗？”，请点击 **允许**。若被拦截，可在 **系统设置 → 隐私与安全性 → 文件与文件夹** 中为 **SuperCodex Studio** 开启对应数据权限（或进入「访问受保护的文件夹」添加目录）；若使用 **完全磁盘访问权限**，macOS 27.3 会优先提示「选取可访问的文件夹以代替完全磁盘访问权限」，点击 **选取文件夹** 并按 `⌘⇧G` 粘贴 `~/Library/Application Support/Google/Chrome`（或 Edge 对应目录）即可（切勿选取 `~/Library` 等范围过宽的父目录）；若选择「绕过系统保护 → 打开完全磁盘访问」，需退出并重新打开应用生效。
+   - **钥匙串解密授权**：随后若弹出钥匙串授权提示（读取 `Chrome Safe Storage` / `Microsoft Edge Safe Storage`），请输入 Mac 登录密码并点击 **允许**（仅需授权一次，派生密钥缓存后可自动静默续期）。若此前直接登录已被拦截，可先点击 **清理认证缓存并重试** 再重新导入。
 
 <p align="center">
   <img src="docs/images/login-session-helper.png" alt="设置 - AI 登录会话助手" width="420" />

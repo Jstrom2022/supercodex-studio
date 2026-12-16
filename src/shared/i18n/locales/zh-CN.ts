@@ -550,7 +550,38 @@ export const zhCN: Record<MessageKey, string> = {
   'studio.settings.openSystemBrowser': '在系统浏览器中登录',
   'studio.settings.importFromChrome': '从 Chrome 导入会话',
   'studio.settings.importFromEdge': '从 Edge 导入会话',
+  'studio.settings.importingBrowser': '正在导入 {browser}…',
   'studio.settings.clearAuthCache': '清理认证缓存并重试',
+  'studio.settings.clearingAuthCache': '清理中…',
+  'studio.settings.inspectingBrowserProfile': '正在检查本地 {browser} 配置…',
+  'studio.settings.inspectingBrowserProfileMac':
+    '正在检查本地 {browser} 配置… 若 macOS 弹出访问 {browser} 数据或钥匙串（{service}）授权提示，请点击「允许」。',
+  'studio.settings.openExternalLoginDone':
+    '已在系统浏览器中打开 {url}。完成登录后，返回此处点击下方「从 Chrome / Edge 导入会话」。',
+  'studio.settings.openExternalLoginFailed': '无法打开系统浏览器。',
+  'studio.settings.importDeniedAppDataMac':
+    'macOS 已阻止读取 {browser} 数据目录。请按下方步骤 1 在「系统设置」中完成授权后再重试。',
+  'studio.settings.importDeniedKeychainMac':
+    '未能获取钥匙串（{service}）解密授权。请按下方步骤 2 输入 Mac 登录密码并点击「允许」后重试。',
+  'studio.settings.macPermGuideTitle': 'macOS 权限引导',
+  'studio.settings.macPermGuideSubtitle': '读取 {browser} 数据目录与钥匙串授权步骤',
+  'studio.settings.macPermGuideStep1Title': '1. 授权访问 {browser} 数据目录',
+  'studio.settings.macPermGuideStep1Prompt':
+    '首次弹出「允许“SuperCodex Studio”访问你的“{browser}”数据吗？」时，直接点击「允许」。',
+  'studio.settings.macPermGuideStep1Files':
+    '若被系统阻止：打开 隐私与安全性 → 文件与文件夹，找到 SuperCodex Studio 开启 {browser} 数据权限（或在详细信息 →「访问受保护的文件夹」中添加目录）。',
+  'studio.settings.macPermGuideStep1Fda27':
+    '若使用「完全磁盘访问权限」（macOS 27.3+）：系统会先提示「选取可访问的文件夹以代替“完全磁盘访问权限”」，优先点「选取文件夹」并按 ⌘⇧G 粘贴下方精确 {browser} 目录（勿选 ~/Library 等范围过宽的目录）；若点「绕过系统保护」→「打开完全磁盘访问」，开启后需退出并重新打开本应用生效。',
+  'studio.settings.macPermGuideStep1FdaLegacy':
+    '也可在 隐私与安全性 → 完全磁盘访问权限 中开启 SuperCodex Studio，完成后退出并重新打开应用生效。',
+  'studio.settings.macPermGuideStep2Title': '2. 允许钥匙串解密（{service}）',
+  'studio.settings.macPermGuideStep2Desc':
+    '弹出使用钥匙串中「{service}」机密信息的提示时，输入 Mac 登录密码并点击「允许」（或「始终允许」）。Studio 会安全缓存派生密钥供后台静默续期。',
+  'studio.settings.macPermOpenFilesBtn': '打开「文件与文件夹」',
+  'studio.settings.macPermOpenFdaBtn': '打开「完全磁盘访问权限」',
+  'studio.settings.macPermCopyPathBtn': '复制 {browser} 路径（⌘⇧G）',
+  'studio.settings.macPermCopiedPath': '已复制，在文件夹选择器按 ⌘⇧G 粘贴',
+  'studio.settings.macPermOpenFailed': '无法打开系统设置：{error}',
   'studio.settings.cookieSyncToggle': '自动保持 Google 登录有效',
   'studio.settings.cookieSyncHint':
     '每 5 分钟静默同步 Chrome / Edge 的 Google 轮换 Cookie，不刷新页面也不打断对话（需保持系统浏览器运行以完成底层 DBSC 续签）。',

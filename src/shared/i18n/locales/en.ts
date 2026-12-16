@@ -550,7 +550,38 @@ export const en = {
   'studio.settings.openSystemBrowser': 'Sign in via System Browser',
   'studio.settings.importFromChrome': 'Import from Chrome',
   'studio.settings.importFromEdge': 'Import from Edge',
+  'studio.settings.importingBrowser': 'Importing {browser}…',
   'studio.settings.clearAuthCache': 'Clear Auth Cache & Retry',
+  'studio.settings.clearingAuthCache': 'Clearing…',
+  'studio.settings.inspectingBrowserProfile': 'Inspecting local {browser} profile…',
+  'studio.settings.inspectingBrowserProfileMac':
+    'Inspecting local {browser} profile… If macOS prompts to access {browser} data or Keychain ({service}), click Allow.',
+  'studio.settings.openExternalLoginDone':
+    'Opened {url} in your system browser. After completing sign-in there, click Import from Chrome or Edge below.',
+  'studio.settings.openExternalLoginFailed': 'Failed to open system browser.',
+  'studio.settings.importDeniedAppDataMac':
+    'macOS blocked access to {browser} data. Follow Step 1 below to grant folder/app data access in System Settings, then retry.',
+  'studio.settings.importDeniedKeychainMac':
+    'macOS Keychain authorization was not granted for {service}. Follow Step 2 below (enter your Mac login password and click Allow), then retry.',
+  'studio.settings.macPermGuideTitle': 'macOS Permission Guide',
+  'studio.settings.macPermGuideSubtitle': 'Browser data folder & Keychain access for {browser}',
+  'studio.settings.macPermGuideStep1Title': '1. Allow {browser} data access',
+  'studio.settings.macPermGuideStep1Prompt':
+    'When prompted “Allow SuperCodex Studio to access your {browser} data?”, click Allow.',
+  'studio.settings.macPermGuideStep1Files':
+    'If blocked: open Privacy & Security → Files & Folders, find SuperCodex Studio and enable {browser} data (or add the folder under Access to Protected Folders).',
+  'studio.settings.macPermGuideStep1Fda27':
+    'In Full Disk Access (macOS 27.3+): when macOS asks to “Choose Folders Instead of Full Disk Access”, click Choose Folders and press ⌘⇧G to paste the exact {browser} path below (do not pick broad folders like ~/Library). If you choose Bypass System Protections → Turn On Full Disk Access, quit and reopen SuperCodex Studio afterwards.',
+  'studio.settings.macPermGuideStep1FdaLegacy':
+    'Alternatively, enable SuperCodex Studio in Privacy & Security → Full Disk Access, then quit and reopen the app.',
+  'studio.settings.macPermGuideStep2Title': '2. Allow Keychain decryption ({service})',
+  'studio.settings.macPermGuideStep2Desc':
+    'When macOS asks to use confidential information in “{service}”, enter your Mac login password and click Allow (or Always Allow). Studio caches the derived key safely for silent refresh.',
+  'studio.settings.macPermOpenFilesBtn': 'Open Files & Folders',
+  'studio.settings.macPermOpenFdaBtn': 'Open Full Disk Access',
+  'studio.settings.macPermCopyPathBtn': 'Copy {browser} Path (⌘⇧G)',
+  'studio.settings.macPermCopiedPath': 'Copied! Press ⌘⇧G in folder picker',
+  'studio.settings.macPermOpenFailed': 'Could not open System Settings: {error}',
   'studio.settings.cookieSyncToggle': 'Auto-keep Google session alive',
   'studio.settings.cookieSyncHint':
     'Silently syncs Chrome/Edge rotating Google DBSC cookies every 5 min without reloading tabs (requires Chrome/Edge to stay open).',

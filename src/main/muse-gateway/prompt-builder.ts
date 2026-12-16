@@ -106,7 +106,9 @@ const EXT_TO_MIME: Record<string, string> = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 
-const REFERENCE_TOKEN_RE = /@?图\s*\d+|@?视频\s*\d+|@?音频\s*\d+|@?文件\s*\d+|image\s*\d+|video\s*\d+|audio\s*\d+/i;
+const ZERO_BASED_IMAGE_TOKEN_RE = /(?:^|[^a-z0-9_])<?@?image[\s_-]*0(?!\d)>?/i;
+const REFERENCE_TOKEN_RE =
+  /@?图\s*\d+|@?视频\s*\d+|@?音频\s*\d+|@?文件\s*\d+|<?@?image[\s_-]*\d+>?|@?video[\s_-]*\d+|@?audio[\s_-]*\d+/i;
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
 
 function isPositiveInt(v: unknown): v is number {
@@ -712,34 +714,83 @@ function extractImageRefString(value: unknown): string | null {
       const inner = (rec.image_url as Record<string, unknown>).url;
       if (typeof inner === 'string' && inner.trim()) return inner.trim();
     }
+    if (typeof rec.b64_json === 'string' && rec.b64_json.trim()) return rec.b64_json.trim();
+    if (typeof rec.base64 === 'string' && rec.base64.trim()) return rec.base64.trim();
+    if (typeof rec.data === 'string' && rec.data.trim()) {
+      const raw = rec.data.trim();
+      const mime =
+        typeof rec.mime_type === 'string' && rec.mime_type.trim()
+          ? rec.mime_type.trim()
+          : typeof rec.mimeType === 'string' && rec.mimeType.trim()
+            ? rec.mimeType.trim()
+            : '';
+      return mime && !raw.startsWith('data:') ? `data:${mime};base64,${raw}` : raw;
+    }
   }
   return null;
 }
 
 export function collectRequestReferences(req: MuseImageRequest | MuseVideoRequest): string[] {
   const out: string[] = [];
-  const pushList = (arr: unknown) => {
-    if (!Array.isArray(arr)) return;
-    for (const item of arr) {
-      const str = extractImageRefString(item);
-      if (str) out.push(str);
-    }
+  const seen = new Set<string>();
+
+  const pushOne = (value: unknown, dedupeAgainstSeen: boolean): boolean => {
+    const str = extractImageRefString(value);
+    if (!str) return false;
+    if (dedupeAgainstSeen && seen.has(str)) return false;
+    out.push(str);
+    seen.add(str);
+    return true;
   };
 
-  if (Array.isArray(req.images)) {
-    pushList(req.images);
-  } else {
-    for (const legacy of [req.reference_image, req.image_url, req.image]) {
-      const str = extractImageRefString(legacy);
-      if (str) {
-        out.push(str);
-        break;
-      }
+  const pushArray = (arr: unknown, dedupeAgainstSeen: boolean): number => {
+    if (!Array.isArray(arr)) return 0;
+    let added = 0;
+    for (const item of arr) {
+      if (pushOne(item, dedupeAgainstSeen)) added += 1;
+    }
+    return added;
+  };
+
+  // Multi-image array fields: preserve exact intra-array order/indices (e.g. <IMAGE_0>..),
+  // deduplicating only across separate alias fields.
+  const arrayFields = [
+    req.images,
+    req.reference_images,
+    req.reference_image_urls,
+    req.image_urls,
+    req.input_images,
+  ];
+  let hasMultiImageArray = false;
+  for (const field of arrayFields) {
+    if (!Array.isArray(field)) continue;
+    if (pushArray(field, hasMultiImageArray) > 0) {
+      hasMultiImageArray = true;
     }
   }
-  pushList(req.videos);
-  pushList(req.audios);
-  pushList(req.files);
+
+  for (const single of [
+    req.reference_image,
+    req.image_url,
+    req.image,
+    req.input_reference,
+    req.first_frame_image,
+  ]) {
+    if (Array.isArray(single)) {
+      if (pushArray(single, hasMultiImageArray) > 0) {
+        hasMultiImageArray = true;
+      }
+    } else if (pushOne(single, true)) {
+      if (!hasMultiImageArray) break;
+    }
+  }
+
+  pushArray(req.videos, false);
+  if (req.video) {
+    pushOne(req.video, true);
+  }
+  pushArray(req.audios, false);
+  pushArray(req.files, false);
   return out;
 }
 
@@ -757,16 +808,30 @@ function describeKinds(kinds: Array<'image' | 'video' | 'audio' | 'document'>): 
     .join('、');
 }
 
-function referenceLegend(kinds: Array<'image' | 'video' | 'audio' | 'document'>): string {
+function referenceLegend(
+  kinds: Array<'image' | 'video' | 'audio' | 'document'>,
+  promptText = '',
+): string {
   const labels: Record<'image' | 'video' | 'audio' | 'document', string> = {
     image: '图片',
     video: '视频',
     audio: '音频',
     document: '文档',
   };
+  const zeroBasedImageTags = ZERO_BASED_IMAGE_TOKEN_RE.test(promptText);
+  let imageIndex = 0;
   return (
     '附件对照：' +
-    kinds.map((k, idx) => `第 ${idx + 1} 个附件=${labels[k] ?? k}`).join('，')
+    kinds
+      .map((k, idx) => {
+        const label = labels[k] ?? k;
+        if (k === 'image' && zeroBasedImageTags) {
+          const tag = `<IMAGE_${imageIndex++}>`;
+          return `第 ${idx + 1} 个附件=${tag}(${label})`;
+        }
+        return `第 ${idx + 1} 个附件=${label}`;
+      })
+      .join('，')
   );
 }
 
@@ -780,10 +845,15 @@ export function buildImagePrompt(
 
   if (hasRef && kinds.some(k => k !== 'image')) {
     parts.push(
-      `基于我本次上传附带的参考素材（${describeKinds(kinds)}；${referenceLegend(kinds)}；只使用本次上传的这些附件，各附件的用途以下面的描述为准）进行生图/编辑，输出一张图片：${promptText}`,
+      `基于我本次上传附带的参考素材（${describeKinds(kinds)}；${referenceLegend(kinds, promptText)}；只使用本次上传的这些附件，各附件的用途以下面的描述为准）进行生图/编辑，输出一张图片：${promptText}`,
     );
-  } else if (kinds.length > 1 && REFERENCE_TOKEN_RE.test(promptText)) {
-    parts.push(`基于我本次上传附带的参考图片（${referenceLegend(kinds)}）进行生图/编辑：${promptText}`);
+  } else if (
+    (kinds.length > 1 && REFERENCE_TOKEN_RE.test(promptText)) ||
+    (hasRef && ZERO_BASED_IMAGE_TOKEN_RE.test(promptText))
+  ) {
+    parts.push(
+      `基于我本次上传附带的参考图片（${referenceLegend(kinds, promptText)}）进行生图/编辑：${promptText}`,
+    );
   } else if (hasRef) {
     parts.push(`基于我本次上传附带的参考图片进行生图/编辑：${promptText}`);
   } else {
@@ -841,11 +911,13 @@ export function buildVideoPrompt(
 
   let refInstruction = '';
   if (kinds.some(k => k !== 'image')) {
-    refInstruction = `基于我本次上传的参考素材（${describeKinds(kinds)}）生成视频（${referenceLegend(kinds)}；只使用本次上传的这些附件，严禁使用历史素材；各附件的用途以下面的描述为准）`;
+    refInstruction = `基于我本次上传的参考素材（${describeKinds(kinds)}）生成视频（${referenceLegend(kinds, userPrompt)}；只使用本次上传的这些附件，严禁使用历史素材；各附件的用途以下面的描述为准）`;
   } else if (kinds.length > 1 && REFERENCE_TOKEN_RE.test(userPrompt)) {
-    refInstruction = `基于我本次上传的 ${kinds.length} 张参考图片生成视频（${referenceLegend(kinds)}；各图片的用途以下面的描述为准，未说明时以第一张作为主要起始画面；严禁使用历史图片或其他图像）`;
+    refInstruction = `基于我本次上传的 ${kinds.length} 张参考图片生成视频（${referenceLegend(kinds, userPrompt)}；各图片的用途以下面的描述为准，未说明时以第一张作为主要起始画面；严禁使用历史图片或其他图像）`;
   } else if (kinds.length > 1) {
     refInstruction = `基于我本次上传的 ${kinds.length} 张参考图片生成视频（以第一张作为主要起始画面，其余图片作为主体、场景与风格参考，严禁使用历史图片或其他图像）`;
+  } else if (hasRef && ZERO_BASED_IMAGE_TOKEN_RE.test(userPrompt)) {
+    refInstruction = `基于我本次上传的参考图片生成视频（${referenceLegend(kinds, userPrompt)}；图片用途以下面的描述为准，严禁使用历史图片或其他图像）`;
   } else if (hasRef) {
     refInstruction =
       '基于我本次上传的参考图片附件作为第一帧参考图（严禁使用历史图片或任何其他图像，必须严格以我当前刚刚上传并附带在此处的这张图片为起始帧）';

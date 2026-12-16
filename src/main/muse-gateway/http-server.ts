@@ -1275,6 +1275,7 @@ export class MuseHttpServer {
       allowPrivateFetch: cfg.allowPrivateRefImages,
       fetchImpl: this.opts.fetchImpl,
     });
+    this.opts.logManager?.info('studio-main', `[MuseHTTP] Image task queued (refs=${refs.length})`);
     const fullPrompt = buildImagePrompt(
       body,
       refs.map(r => r.kind),
@@ -1332,6 +1333,10 @@ export class MuseHttpServer {
       allowPrivateFetch: cfg.allowPrivateRefImages,
       fetchImpl: this.opts.fetchImpl,
     });
+    this.opts.logManager?.info(
+      'studio-main',
+      `[MuseHTTP] Image generation (async=${Boolean(body.async)}, refs=${refs.length})`,
+    );
     const fullPrompt = buildImagePrompt(
       body,
       refs.map(r => r.kind),
@@ -1456,6 +1461,10 @@ export class MuseHttpServer {
       allowPrivateFetch: cfg.allowPrivateRefImages,
       fetchImpl: this.opts.fetchImpl,
     });
+    this.opts.logManager?.info(
+      'studio-main',
+      `[MuseHTTP] Image edit (async=${Boolean(reqObj.async)}, refs=${refs.length})`,
+    );
     const fullPrompt = buildImagePrompt(
       reqObj,
       refs.map(r => r.kind),
@@ -1511,6 +1520,10 @@ export class MuseHttpServer {
     );
     const requestedDuration =
       body.duration && Number.isFinite(body.duration) ? Math.max(2, Math.min(15, Math.round(body.duration))) : 6;
+    this.opts.logManager?.info(
+      'studio-main',
+      `[MuseHTTP] Video task queued (style=${isXaiStyle ? 'xai' : 'openai'}, refs=${refs.length}, duration=${requestedDuration}s)`,
+    );
 
     const task = this.opts.store.createTask({
       kind: 'video',

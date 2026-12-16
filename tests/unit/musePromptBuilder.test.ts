@@ -9,6 +9,7 @@ import {
   buildImagePrompt,
   buildVideoPrompt,
   cleanAuthCookies,
+  collectRequestReferences,
   computeAccountExpiry,
   estimateTokens,
   extractChatImages,
@@ -144,6 +145,74 @@ describe('muse-gateway prompt-builder & protocol helpers', () => {
     expect(vidPrompt).toContain('第一帧参考图');
     expect(vidPrompt).toContain('8 秒');
     expect(vidPrompt).toContain('Muse 内置通道');
+
+    const xaiMultiRefPrompt = buildVideoPrompt(
+      {
+        prompt: '<IMAGE_0> 是人物照片；<IMAGE_1> 是服装；<IMAGE_2> 是姿势正面',
+        duration: 10,
+        aspect_ratio: '9:16',
+        resolution: '720p',
+      },
+      ['image', 'image', 'image'],
+    );
+    expect(xaiMultiRefPrompt).not.toContain('全新文生视频创作');
+    expect(xaiMultiRefPrompt).toContain('3 张参考图片');
+    expect(xaiMultiRefPrompt).toContain('第 1 个附件=<IMAGE_0>(图片)');
+    expect(xaiMultiRefPrompt).toContain('第 2 个附件=<IMAGE_1>(图片)');
+    expect(xaiMultiRefPrompt).toContain('第 3 个附件=<IMAGE_2>(图片)');
+    expect(xaiMultiRefPrompt).toContain('各图片的用途以下面的描述为准');
+
+    const xaiSingleTagPrompt = buildVideoPrompt(
+      { prompt: '<IMAGE_0> 是人物参考，不要以该构图开场', duration: 6 },
+      ['image'],
+    );
+    expect(xaiSingleTagPrompt).toContain('第 1 个附件=<IMAGE_0>(图片)');
+    expect(xaiSingleTagPrompt).not.toContain('第一帧参考图');
+  });
+
+  it('collects xAI reference_images and multi-image aliases while preserving order and deduplicating cross-field aliases', () => {
+    const xaiRefs = collectRequestReferences({
+      prompt: '<IMAGE_0> wears <IMAGE_1>',
+      reference_images: [
+        { url: 'data:image/png;base64,AAA' },
+        'data:image/png;base64,BBB',
+        { image_url: { url: 'data:image/png;base64,CCC' } },
+        { data: 'DDD', mime_type: 'image/webp' },
+      ],
+    });
+    expect(xaiRefs).toEqual([
+      'data:image/png;base64,AAA',
+      'data:image/png;base64,BBB',
+      'data:image/png;base64,CCC',
+      'data:image/webp;base64,DDD',
+    ]);
+
+    // Deduplicate identical cross-field alias while keeping distinct image_urls / single-frame refs
+    const mergedRefs = collectRequestReferences({
+      prompt: 'test',
+      reference_images: [{ url: 'https://example.com/1.png' }, { url: 'https://example.com/2.png' }],
+      image_urls: ['https://example.com/1.png', 'https://example.com/3.png'],
+      image: { url: 'https://example.com/1.png' },
+    });
+    expect(mergedRefs).toEqual([
+      'https://example.com/1.png',
+      'https://example.com/2.png',
+      'https://example.com/3.png',
+    ]);
+
+    // Legacy single-image object form (xAI image-to-video) and OpenAI input_reference
+    expect(
+      collectRequestReferences({
+        prompt: 'animate',
+        image: { url: 'https://example.com/start.jpg' },
+      }),
+    ).toEqual(['https://example.com/start.jpg']);
+    expect(
+      collectRequestReferences({
+        prompt: 'animate',
+        input_reference: 'https://example.com/sora-ref.jpg',
+      }),
+    ).toEqual(['https://example.com/sora-ref.jpg']);
   });
 
   it('sniffs MIME types, parses MP4 duration, rejects private SSRF URLs, and estimates tokens', async () => {

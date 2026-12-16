@@ -205,6 +205,26 @@ export interface LogStreamEntry {
   line: string;
 }
 
+export type MacPrivacySettingsPane = 'files-and-folders' | 'full-disk-access';
+
+export type BrowserCookieImportErrorCode =
+  | 'MAC_APP_DATA_DENIED'
+  | 'MAC_KEYCHAIN_DENIED'
+  | 'DB_NOT_FOUND'
+  | 'NO_COOKIES'
+  | 'DECRYPT_FAILED'
+  | 'EXPIRED'
+  | 'READ_ERROR';
+
+export interface ImportBrowserCookiesResultDto {
+  ok: boolean;
+  importedCount: number;
+  message: string;
+  profileName?: string;
+  errorCode?: BrowserCookieImportErrorCode;
+  browserDataDir?: string;
+}
+
 export interface CookieSyncStatusDto {
   enabled: boolean;
   browser: CookieSyncBrowser | null;
@@ -292,6 +312,7 @@ export interface MuseAccountPatchInput {
 
 export interface ShellStateSnapshot {
   appVersion: string;
+  osVersion?: string;
   config: StudioPersistedConfig;
   runtime: RuntimeStatusDto;
   tabs: ChatTabStateDto[];
@@ -511,6 +532,7 @@ export const IPC_CHANNELS = {
   SHELL_COOKIES_CLEAR_AUTH: 'shell:cookies-clear-auth',
   SHELL_CACHE_CLEAR_WEB: 'shell:cache-clear-web',
   SHELL_OPEN_EXTERNAL_LOGIN: 'shell:open-external-login',
+  SHELL_OPEN_MAC_PRIVACY_SETTINGS: 'shell:open-mac-privacy-settings',
   SHELL_LEGAL_READ_DOC: 'shell:legal-read-doc',
   SHELL_UPDATE_INSTALL_NOW: 'shell:update-install-now',
 
@@ -640,10 +662,13 @@ export type ShellIpcBridgeApi = {
   exportDiagnosticsZip: () => Promise<{ ok: boolean; filePath?: string; error?: string }>;
   detectLegacy: () => Promise<LegacyDetectionResult>;
   executeMigration: (options: { importConfig: boolean; disableLegacy: boolean }) => Promise<MigrationReport>;
-  importBrowserCookies: (browser: 'chrome' | 'edge') => Promise<{ ok: boolean; importedCount: number; message: string }>;
+  importBrowserCookies: (browser: 'chrome' | 'edge') => Promise<ImportBrowserCookiesResultDto>;
   clearAuthCookies: () => Promise<{ ok: boolean; clearedCount: number; message: string }>;
   clearWebCache: () => Promise<{ ok: boolean; clearedBytes: number; message: string }>;
   openExternalLogin: (url?: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  openMacPrivacySettings: (
+    pane: MacPrivacySettingsPane,
+  ) => Promise<{ ok: boolean; url?: string; error?: string }>;
   readLegalDoc: (doc: 'LICENSE' | 'LICENSE-UPSTREAM-MIT' | 'THIRD_PARTY_NOTICES.txt') => Promise<string>;
   installUpdateNow: () => Promise<void>;
 

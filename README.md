@@ -92,7 +92,9 @@ Recommended steps:
 1. Click the **Settings** (gear icon) in the top-right bar and locate **AI Login Session Helper**.
 2. Click **Sign in via System Browser** (or sign in to your target AI platform directly in Chrome or Edge).
 3. Return to SuperCodex Studio and click **Import from Chrome** or **Import from Edge** to import your session and refresh active AI tabs.
-4. On macOS, click **Allow** if prompted for Keychain access (`Chrome Safe Storage` / `Microsoft Edge Safe Storage`) so cookies can be decrypted locally. If a previous direct sign-in attempt was blocked, click **Clear Auth Cache & Retry** first.
+4. **macOS Permissions (macOS 27.3 ready)**:
+   - **Browser Data Access**: Click **Allow** if prompted to access Chrome/Edge data. If blocked, open **System Settings → Privacy & Security → Files & Folders** and enable browser data access for **SuperCodex Studio** (or add the folder under **Access to Protected Folders**). In **Full Disk Access** on macOS 27.3+, when prompted to **Choose Folders Instead of Full Disk Access**, click **Choose Folders** and press `⌘⇧G` to paste `~/Library/Application Support/Google/Chrome` (or the Edge path) rather than broad parent folders like `~/Library`; if you choose **Bypass System Protections → Turn On Full Disk Access**, quit and reopen the app for it to take effect.
+   - **Keychain Access**: Enter your Mac login password and click **Allow** when prompted for `Chrome Safe Storage` / `Microsoft Edge Safe Storage` so cookies can be decrypted locally (cached safely for silent refresh). If a previous direct sign-in attempt was blocked, click **Clear Auth Cache & Retry** first.
 
 <p align="center">
   <img src="docs/images/login-session-helper.png" alt="Settings - AI Login Session Helper" width="420" />

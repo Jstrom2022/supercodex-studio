@@ -138,6 +138,7 @@ const shellApi: ShellIpcBridgeApi = {
   clearAuthCookies: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_COOKIES_CLEAR_AUTH),
   clearWebCache: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_CACHE_CLEAR_WEB),
   openExternalLogin: url => ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_EXTERNAL_LOGIN, url),
+  openMacPrivacySettings: pane => ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_MAC_PRIVACY_SETTINGS, pane),
   readLegalDoc: doc => ipcRenderer.invoke(IPC_CHANNELS.SHELL_LEGAL_READ_DOC, doc),
   installUpdateNow: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_UPDATE_INSTALL_NOW),
 

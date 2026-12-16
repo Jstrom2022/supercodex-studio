@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MuseGatewayConfigSchema, type MuseGatewayConfig } from '@shared';
 import { MuseAccountStore, type WorkspaceCookieBridge } from '@main/muse-gateway/account-store';
 import { MuseHttpServer } from '@main/muse-gateway/http-server';
-import type { MuseWorkerPort } from '@main/muse-gateway/types';
+import type { MuseGenerateMediaParams, MuseWorkerPort } from '@main/muse-gateway/types';
 import { SecretVault, type SafeStorageLike } from '@main/storage/secret-vault';
 
 const tmpDirs: string[] = [];
@@ -30,13 +30,14 @@ const TINY_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
 ]);
 
-function createMockWorker(): MuseWorkerPort {
+function createMockWorker(capturedGenerateCalls: MuseGenerateMediaParams[] = []): MuseWorkerPort {
   return {
     async *chatStream(params) {
       yield `Echo: `;
       yield params.prompt.slice(0, 40);
     },
     async generateMedia(params) {
+      capturedGenerateCalls.push(params);
       fs.mkdirSync(params.mediaDir, { recursive: true });
       const isVid = params.expect === 'video';
       const filename = isVid ? 'sample_video.mp4' : 'sample_image.png';
@@ -117,16 +118,17 @@ async function setupServer(configPatch: Partial<MuseGatewayConfig> = {}) {
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   };
 
+  const capturedGenerateCalls: MuseGenerateMediaParams[] = [];
   const server = new MuseHttpServer({
     store,
-    worker: createMockWorker(),
+    worker: createMockWorker(capturedGenerateCalls),
     mediaDir,
     getConfig: () => cfg,
     fetchImpl: mockFetch,
   });
   const bound = await server.start(cfg.allowLanAccess ? '0.0.0.0' : '127.0.0.1', 0);
   activeServers.push(server);
-  return { server, store, cfg, apiKey, baseUrl: `http://127.0.0.1:${bound.port}` };
+  return { server, store, cfg, apiKey, capturedGenerateCalls, baseUrl: `http://127.0.0.1:${bound.port}` };
 }
 
 describe('MuseHttpServer OpenAI / Anthropic endpoints & LAN behavior', () => {
@@ -375,5 +377,49 @@ describe('MuseHttpServer OpenAI / Anthropic endpoints & LAN behavior', () => {
       await new Promise(r => setTimeout(r, 25));
     }
     expect(finalStatus).toBe('done');
+  });
+
+  it('forwards xAI /v1/videos/generations reference_images and maps <IMAGE_0> tags to worker attachments', async () => {
+    const { baseUrl, apiKey, capturedGenerateCalls } = await setupServer();
+    const img1 = `data:image/png;base64,${TINY_PNG.toString('base64')}`;
+    const img2Bytes = Buffer.concat([TINY_PNG, Buffer.from([0x01, 0x02])]);
+    const img2 = `data:image/png;base64,${img2Bytes.toString('base64')}`;
+
+    const createRes = await fetch(`${baseUrl}/v1/videos/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'muse-video',
+        prompt: '人物穿着服装：<IMAGE_0> 是人物照片；<IMAGE_1> 是服装',
+        duration: 10,
+        aspect_ratio: '9:16',
+        resolution: '720p',
+        reference_images: [{ url: img1 }, { url: img2 }],
+      }),
+    });
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()) as { request_id: string; status: string };
+    expect(created.request_id).toBeTruthy();
+
+    let status = 'pending';
+    for (let i = 0; i < 20; i++) {
+      const poll = await fetch(`${baseUrl}/v1/videos/${created.request_id}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      const pj = (await poll.json()) as { status: string };
+      status = pj.status;
+      if (status === 'done') break;
+      await new Promise(r => setTimeout(r, 25));
+    }
+    expect(status).toBe('done');
+    expect(capturedGenerateCalls).toHaveLength(1);
+    const call = capturedGenerateCalls[0]!;
+    expect(call.expect).toBe('video');
+    expect(call.referenceFiles).toHaveLength(2);
+    expect(call.referenceFiles?.[0]?.mime).toBe('image/png');
+    expect(call.referenceFiles?.[1]?.mime).toBe('image/png');
+    expect(call.prompt).not.toContain('全新文生视频创作');
+    expect(call.prompt).toContain('第 1 个附件=<IMAGE_0>(图片)');
+    expect(call.prompt).toContain('第 2 个附件=<IMAGE_1>(图片)');
   });
 });

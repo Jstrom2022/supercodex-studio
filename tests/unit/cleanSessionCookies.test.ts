@@ -16,6 +16,7 @@ vi.mock('electron', () => ({
 import {
   buildCleanChromeUserAgent,
   buildCleanSecChUaHeaders,
+  buildMacPrivacySettingsUrl,
   chromiumExpiresUtcToUnixSeconds,
   clearAuthSessionCookies,
   clearWorkspaceWebCache,
@@ -27,6 +28,7 @@ import {
   isAuthPageUrl,
   isDedicatedAuthHost,
   isLoginBlockedPage,
+  isPermissionDeniedError,
   locateBrowserCookieDbs,
   resolveChatWindowOpenAction,
   syncGoogleRotatingCookies,
@@ -964,5 +966,131 @@ describe('clearWorkspaceWebCache', () => {
     expect(s2.clearCodeCaches).toHaveBeenCalledWith({});
     expect(removeCookieSpy).not.toHaveBeenCalled();
     expect(clearStorageSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('macOS 27.3 permission guidance & structured cookie import errors', () => {
+  it('builds modern PrivacySecurity extension URLs for macOS 27.3 and legacy URLs for macOS 12', () => {
+    expect(buildMacPrivacySettingsUrl('files-and-folders', '27.3')).toBe(
+      'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders',
+    );
+    expect(buildMacPrivacySettingsUrl('full-disk-access', '27.3')).toBe(
+      'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles',
+    );
+    expect(buildMacPrivacySettingsUrl('files-and-folders')).toBe(
+      'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders',
+    );
+    expect(buildMacPrivacySettingsUrl('files-and-folders', '12.7.6')).toBe(
+      'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders',
+    );
+    expect(buildMacPrivacySettingsUrl('full-disk-access', '12.7.6')).toBe(
+      'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
+    );
+  });
+
+  it('distinguishes EPERM/EACCES from ENOENT', () => {
+    expect(isPermissionDeniedError(Object.assign(new Error('denied'), { code: 'EPERM' }))).toBe(true);
+    expect(isPermissionDeniedError(Object.assign(new Error('denied'), { code: 'EACCES' }))).toBe(true);
+    expect(isPermissionDeniedError(new Error('EPERM: operation not permitted, open Cookies'))).toBe(true);
+    expect(isPermissionDeniedError(Object.assign(new Error('missing'), { code: 'ENOENT' }))).toBe(false);
+  });
+
+  it('returns DB_NOT_FOUND when the browser data directory has no Cookies database', async () => {
+    const emptyBase = makeTmpDir();
+    const fakeSession = { cookies: { set: vi.fn() } } as unknown as Session;
+
+    const res = await importSystemBrowserCookies(fakeSession, 'chrome', undefined, {
+      baseDirOverride: emptyBase,
+      platformOverride: 'darwin',
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe('DB_NOT_FOUND');
+    expect(res.browserDataDir).toBe(emptyBase);
+  });
+
+  it('returns MAC_APP_DATA_DENIED when Chrome data directory triggers EACCES/EPERM instead of misreporting DB_NOT_FOUND', async () => {
+    const baseDir = makeTmpDir();
+    const fakeSession = { cookies: { set: vi.fn() } } as unknown as Session;
+    const permError = Object.assign(new Error(`EPERM: operation not permitted, scandir '${baseDir}'`), {
+      code: 'EPERM',
+    });
+
+    const origReadFileSync = fs.readFileSync;
+    const origReaddirSync = fs.readdirSync;
+    const origStatSync = fs.statSync;
+    const readFileSpy = vi.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+      if (String(p).startsWith(baseDir)) throw permError;
+      return (origReadFileSync as (...args: unknown[]) => unknown)(p, ...rest) as ReturnType<typeof fs.readFileSync>;
+    });
+    const readdirSpy = vi.spyOn(fs, 'readdirSync').mockImplementation((p, ...rest) => {
+      if (String(p).startsWith(baseDir)) throw permError;
+      return (origReaddirSync as (...args: unknown[]) => unknown)(p, ...rest) as ReturnType<typeof fs.readdirSync>;
+    });
+    const statSpy = vi.spyOn(fs, 'statSync').mockImplementation((p, ...rest) => {
+      if (String(p).startsWith(baseDir)) throw permError;
+      return (origStatSync as (...args: unknown[]) => unknown)(p, ...rest) as ReturnType<typeof fs.statSync>;
+    });
+
+    try {
+      const res = await importSystemBrowserCookies(fakeSession, 'chrome', undefined, {
+        baseDirOverride: baseDir,
+        platformOverride: 'darwin',
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.errorCode).toBe('MAC_APP_DATA_DENIED');
+      expect(res.browserDataDir).toBe(baseDir);
+    } finally {
+      readFileSpy.mockRestore();
+      readdirSpy.mockRestore();
+      statSpy.mockRestore();
+    }
+  });
+
+  it('returns MAC_KEYCHAIN_DENIED when macOS Keychain lookup for Chrome Safe Storage is denied', async () => {
+    const baseDir = makeTmpDir();
+    const profDir = path.join(baseDir, 'Default');
+    fs.mkdirSync(profDir, { recursive: true });
+    const dbPath = path.join(profDir, 'Cookies');
+    const db = new DatabaseSync(dbPath);
+    const futureExpires = (BigInt(Math.floor(Date.now() / 1000) + 86400 * 30) + 11_644_473_600n) * 1_000_000n;
+    try {
+      db.exec('CREATE TABLE meta (key LONGVARCHAR NOT NULL UNIQUE PRIMARY KEY, value LONGVARCHAR)');
+      db.prepare("INSERT INTO meta (key, value) VALUES ('version', '24')").run();
+      db.exec(`
+        CREATE TABLE cookies (
+          host_key TEXT NOT NULL,
+          name TEXT NOT NULL,
+          value TEXT NOT NULL,
+          encrypted_value BLOB NOT NULL,
+          path TEXT NOT NULL,
+          is_secure INTEGER NOT NULL,
+          is_httponly INTEGER NOT NULL,
+          expires_utc INTEGER NOT NULL,
+          samesite INTEGER NOT NULL
+        )
+      `);
+      const encrypted = encryptMacV10Cookie('secret', '.google.com', 'VAL', true);
+      db.prepare(
+        'INSERT INTO cookies (host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run('.google.com', '__Secure-1PSID', '', encrypted, '/', 1, 1, futureExpires, 1);
+    } finally {
+      db.close();
+    }
+
+    const fakeSession = { cookies: { set: vi.fn() } } as unknown as Session;
+    const res = await importSystemBrowserCookies(fakeSession, 'chrome', undefined, {
+      baseDirOverride: baseDir,
+      platformOverride: 'darwin',
+      macKeychainLookupOverride: async () => ({
+        ok: false,
+        error: 'User interaction is not allowed.',
+      }),
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe('MAC_KEYCHAIN_DENIED');
+    expect(res.browserDataDir).toBe(baseDir);
   });
 });
