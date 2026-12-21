@@ -232,7 +232,7 @@ export interface CookieSyncStatusDto {
   hasCachedKey: boolean;
   lastSyncedAt: number | null;
   lastUpdatedCount: number;
-  lastResult: 'idle' | 'synced' | 'unchanged' | 'account-mismatch' | 'needs-reauth' | 'error';
+  lastResult: 'idle' | 'synced' | 'unchanged' | 'signed-out' | 'needs-reauth' | 'error';
   lastError: string | null;
 }
 
@@ -292,6 +292,10 @@ export interface MuseGatewayStatusDto {
   activeWorkers: number;
   lastError: string | null;
   lastKeepaliveAt: number | null;
+  nextKeepaliveAt: number | null;
+  keepaliveRunning: boolean;
+  lastKeepaliveSummary: string | null;
+  lastKeepaliveOk: boolean | null;
   mediaDir: string;
   mediaFileCount: number;
   accounts: MuseAccountPublicDto[];

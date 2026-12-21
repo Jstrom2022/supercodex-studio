@@ -263,7 +263,9 @@ export class CookieSyncManager {
           this.lastError = null;
           this.opts.logManager?.info(
             'studio-main',
-            `Cookie sync (${browser}/${res.profileName || cfg.profileName || 'Default'}, ${reason}): updated ${res.updatedCount} rotating Google cookie(s).`,
+            res.sessionRotated
+              ? `Cookie sync (${browser}/${res.profileName || cfg.profileName || 'Default'}, ${reason}): Google session refreshed in browser; synced ${res.updatedCount} paired Google cookie(s).`
+              : `Cookie sync (${browser}/${res.profileName || cfg.profileName || 'Default'}, ${reason}): updated ${res.updatedCount} rotating Google cookie(s).`,
           );
           this.scheduleNext(this.intervalMs);
         } else if (res.status === 'unchanged') {
@@ -274,17 +276,17 @@ export class CookieSyncManager {
           this.lastResult = 'unchanged';
           this.lastError = null;
           this.scheduleNext(this.intervalMs);
-        } else if (res.status === 'account-mismatch') {
+        } else if (res.status === 'signed-out') {
           this.consecutiveErrors = 0;
           this.lastUpdatedCount = 0;
-          this.lastResult = 'account-mismatch';
+          this.lastResult = 'signed-out';
           this.lastError = null;
-          const warnKey = `mismatch:${browser}`;
+          const warnKey = `signed-out:${browser}`;
           if (this.lastLoggedWarningKey !== warnKey) {
             this.lastLoggedWarningKey = warnKey;
             this.opts.logManager?.warn(
               'studio-main',
-              `Cookie sync (${browser}/${res.profileName || cfg.profileName || 'Default'}) skipped: Google __Secure-1PSID does not match current Studio session.`,
+              `Cookie sync (${browser}/${res.profileName || cfg.profileName || 'Default'}) skipped: no active Google __Secure-1PSID found in browser.`,
             );
           }
           this.scheduleNext(this.intervalMs);

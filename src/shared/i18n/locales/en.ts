@@ -587,8 +587,8 @@ export const en = {
     'Silently syncs Chrome/Edge rotating Google DBSC cookies every 5 min without reloading tabs (requires Chrome/Edge to stay open).',
   'studio.settings.cookieSyncStatusSynced': 'Source: {source} · Last synced at {time} ({count} updated)',
   'studio.settings.cookieSyncStatusIdle': 'Source: {source} · Waiting for next sync cycle',
-  'studio.settings.cookieSyncStatusMismatch':
-    'Source: {source} · Skipped: Google account differs from current browser session',
+  'studio.settings.cookieSyncStatusSignedOut':
+    'Source: {source} · Skipped: no active Google login found in browser (Studio session preserved)',
   'studio.settings.cookieSyncStatusNeedsReauth':
     'Import from Chrome or Edge once to authorize silent background cookie sync.',
   'studio.settings.cookieSyncStatusError': 'Source: {source} · Sync paused/failed: {error}',
@@ -655,7 +655,20 @@ export const en = {
   'studio.muse.useWorkspaceToggle': 'Reuse Studio muse.ai session',
   'studio.muse.useWorkspaceHint': 'Zero-config: directly uses your signed-in muse.ai cookies from Studio workspace (including Chrome/Edge imports).',
   'studio.muse.keepaliveToggle': 'Background dual-layer keepalive',
-  'studio.muse.keepaliveHint': 'Automatically renews 48h VM lease + 30d/90d One-Tap silent login every 15 minutes.',
+  'studio.muse.keepaliveHint':
+    'Runs at daily scheduled times to renew 48h VM leases + 30d/90d One-Tap silent logins and wake VMs, even when the API gateway is off.',
+  'studio.muse.keepaliveTimesLabel': 'Daily schedule',
+  'studio.muse.keepaliveAddTime': 'Add',
+  'studio.muse.keepaliveEmptyHint': 'No schedule times set. Add at least one time to enable scheduled keepalive.',
+  'studio.muse.keepaliveMaxTimes': 'Up to {max} daily times are supported.',
+  'studio.muse.keepaliveDuplicateTime': '{time} is already scheduled.',
+  'studio.muse.keepaliveInvalidTime': 'Enter a valid 24-hour time (HH:MM).',
+  'studio.muse.keepaliveRemoveTimeAria': 'Remove time {time}',
+  'studio.muse.keepaliveRunning': 'Running scheduled keepalive…',
+  'studio.muse.keepaliveNext': 'Next: {time}',
+  'studio.muse.keepaliveLast': 'Last {time} · {summary}',
+  'studio.muse.keepaliveToday': 'Today {time}',
+  'studio.muse.keepaliveTomorrow': 'Tomorrow {time}',
   'studio.muse.keepaliveAll': 'Keepalive All',
   'studio.muse.addAccount': 'Add Pool Account',
   'studio.muse.accountLabelPlaceholder': 'Optional label (e.g. Muse Alt #1)',

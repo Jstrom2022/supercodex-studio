@@ -15,9 +15,15 @@ import type {
 } from '@shared';
 import type { LogManager } from '../storage/log-manager';
 import type { SecretVault } from '../storage/secret-vault';
+import type { PowerMonitorLike } from '../window/cookie-sync-manager';
 import { MuseAccountStore, type WorkspaceCookieBridge } from './account-store';
 import { ElectronMuseBrowserWorker } from './browser-worker';
 import { MuseHttpServer } from './http-server';
+import {
+  DailyKeepaliveScheduler,
+  type DailyKeepaliveSchedulerOptions,
+  type KeepaliveTriggerReason,
+} from './keepalive-scheduler';
 import { cleanAuthCookies, hasEssentialMuseCookies, parseCookieInput } from './prompt-builder';
 import { renewSessionHttp } from './session-keepalive';
 import {
@@ -31,7 +37,6 @@ import {
   WORKSPACE_ACCOUNT_ID,
 } from './types';
 
-const KEEPALIVE_INTERVAL_MS = 15 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 export function detectLanIpv4Addresses(): string[] {
@@ -103,6 +108,11 @@ export interface MuseGatewayServiceOptions {
   getConfig: () => MuseGatewayConfig;
   workerOverride?: MuseWorkerPort;
   fetchImpl?: typeof fetch;
+  now?: () => number;
+  powerMonitorLike?: PowerMonitorLike | null;
+  keepaliveSchedulerOptions?: Partial<
+    Pick<DailyKeepaliveSchedulerOptions, 'maxSliceMs' | 'startupCatchupDelayMs' | 'resumeDelayMs'>
+  >;
   onStatusChanged?: () => void;
 }
 
@@ -111,10 +121,11 @@ export class MuseGatewayService {
   private readonly store: MuseAccountStore;
   private readonly worker: MuseWorkerPort;
   private readonly httpServer: MuseHttpServer;
+  private readonly keepaliveScheduler: DailyKeepaliveScheduler;
 
   private lastError: string | null = null;
-  private lastKeepaliveAt: number | null = null;
-  private keepaliveTimer: NodeJS.Timeout | null = null;
+  private keepaliveRunning = false;
+  private keepaliveInFlight: Promise<{ ok: boolean; summary: string }> | null = null;
   private cleanupTimer: NodeJS.Timeout | null = null;
   private disposed = false;
 
@@ -133,6 +144,21 @@ export class MuseGatewayService {
       getUseWorkspaceSession: () => opts.getConfig().useWorkspaceSession,
       getMaxConcurrency: () => opts.getConfig().maxConcurrency,
       onChange: () => opts.onStatusChanged?.(),
+    });
+
+    const persistedKeepalive = this.store.getKeepaliveState();
+    this.keepaliveScheduler = new DailyKeepaliveScheduler({
+      initialLastRunAt: persistedKeepalive.lastRunAt,
+      initialLastSlotKey: persistedKeepalive.lastSlotKey,
+      now: opts.now,
+      powerMonitorLike: opts.powerMonitorLike,
+      maxSliceMs: opts.keepaliveSchedulerOptions?.maxSliceMs,
+      startupCatchupDelayMs: opts.keepaliveSchedulerOptions?.startupCatchupDelayMs,
+      resumeDelayMs: opts.keepaliveSchedulerOptions?.resumeDelayMs,
+      onTrigger: async (slot, reason) => {
+        await this.keepaliveAllAccounts({ slotKey: slot.key, reason });
+      },
+      onScheduleChanged: () => opts.onStatusChanged?.(),
     });
 
     this.worker =
@@ -164,8 +190,11 @@ export class MuseGatewayService {
     const cfg = this.opts.getConfig();
     this.lastError = null;
 
+    // Daily keepalive runs independently of whether the HTTP API gateway is enabled
+    this.syncKeepaliveScheduler();
+
     if (!cfg.enabled) {
-      this.stopBackgroundTimers();
+      this.stopCleanupTimer();
       await Promise.allSettled([this.httpServer.stop(), this.worker.closeAllWorkers?.()]);
       this.opts.onStatusChanged?.();
       return;
@@ -192,26 +221,21 @@ export class MuseGatewayService {
       }
     }
 
-    this.syncBackgroundTimers();
+    this.syncCleanupTimer();
     await this.store.refreshWorkspaceCookies();
     this.opts.onStatusChanged?.();
   }
 
-  private syncBackgroundTimers(): void {
+  private syncKeepaliveScheduler(): void {
     const cfg = this.opts.getConfig();
+    this.keepaliveScheduler.configure({
+      enabled: cfg.keepaliveEnabled,
+      times: cfg.keepaliveTimes,
+    });
+  }
 
-    if (cfg.enabled && cfg.keepaliveEnabled) {
-      if (!this.keepaliveTimer) {
-        this.keepaliveTimer = setInterval(() => {
-          void this.keepaliveAllAccounts().catch(() => {});
-        }, KEEPALIVE_INTERVAL_MS);
-        this.keepaliveTimer.unref();
-      }
-    } else if (this.keepaliveTimer) {
-      clearInterval(this.keepaliveTimer);
-      this.keepaliveTimer = null;
-    }
-
+  private syncCleanupTimer(): void {
+    const cfg = this.opts.getConfig();
     if (cfg.enabled) {
       if (!this.cleanupTimer) {
         this.cleanupTimer = setInterval(() => {
@@ -220,17 +244,12 @@ export class MuseGatewayService {
         this.cleanupTimer.unref();
         this.cleanupExpiredMedia();
       }
-    } else if (this.cleanupTimer) {
-      clearInterval(this.cleanupTimer);
-      this.cleanupTimer = null;
+    } else {
+      this.stopCleanupTimer();
     }
   }
 
-  private stopBackgroundTimers(): void {
-    if (this.keepaliveTimer) {
-      clearInterval(this.keepaliveTimer);
-      this.keepaliveTimer = null;
-    }
+  private stopCleanupTimer(): void {
     if (this.cleanupTimer) {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
@@ -276,6 +295,8 @@ export class MuseGatewayService {
         ? detectLanIpv4Addresses().map(ip => `http://${ip}:${port}/v1`)
         : [];
 
+    const keepalive = this.store.getKeepaliveState();
+
     return {
       running,
       bindHost,
@@ -286,7 +307,11 @@ export class MuseGatewayService {
       activeRequests: this.store.getActiveRequestCount(),
       activeWorkers: this.worker.getActiveWorkerCount(),
       lastError: this.lastError,
-      lastKeepaliveAt: this.lastKeepaliveAt,
+      lastKeepaliveAt: keepalive.lastRunAt,
+      nextKeepaliveAt: this.keepaliveScheduler.getNextRunAt(),
+      keepaliveRunning: this.keepaliveRunning,
+      lastKeepaliveSummary: keepalive.lastSummary,
+      lastKeepaliveOk: keepalive.lastOk,
       mediaDir: this.opts.mediaDir,
       mediaFileCount: this.countMediaFiles(),
       accounts: this.store.getPublicAccountsSync(),
@@ -422,26 +447,71 @@ export class MuseGatewayService {
     }
   }
 
-  async keepaliveAllAccounts(): Promise<{ ok: boolean; summary: string }> {
-    const accounts = await this.store.listResolvedAccounts();
-    const targets = accounts.filter(a => a.enabled && hasEssentialMuseCookies(a.cookies));
-    if (targets.length === 0) {
-      return { ok: false, summary: '没有可保活的 Muse 账号（请先登录 muse.ai 或添加账号）。' };
+  async keepaliveAllAccounts(meta?: {
+    slotKey?: string | null;
+    reason?: 'manual' | KeepaliveTriggerReason;
+  }): Promise<{ ok: boolean; summary: string }> {
+    if (this.keepaliveInFlight) {
+      return this.keepaliveInFlight;
     }
 
-    let okCount = 0;
-    let failCount = 0;
-    for (const acc of targets) {
-      const res = await this.testAccount(acc.id);
-      if (res.ok) okCount += 1;
-      else failCount += 1;
-    }
-    this.lastKeepaliveAt = Date.now();
-    this.opts.onStatusChanged?.();
-    return {
-      ok: failCount === 0,
-      summary: `已完成全池保活：${okCount} 个正常${failCount > 0 ? `，${failCount} 个异常` : ''}`,
-    };
+    const reason = meta?.reason ?? 'manual';
+    const run = (async (): Promise<{ ok: boolean; summary: string }> => {
+      this.keepaliveRunning = true;
+      this.opts.onStatusChanged?.();
+      try {
+        await this.store.refreshWorkspaceCookies();
+        const accounts = await this.store.listResolvedAccounts();
+        const targets = accounts.filter(a => a.enabled && hasEssentialMuseCookies(a.cookies));
+        const nowMs = (this.opts.now ?? Date.now)();
+
+        if (targets.length === 0) {
+          const summary = '没有可保活的 Muse 账号（请先登录 muse.ai 或添加账号）。';
+          if (reason === 'manual') {
+            this.keepaliveScheduler.markExternalRun(nowMs);
+          }
+          this.store.recordKeepaliveResult({
+            runAt: nowMs,
+            slotKey: meta?.slotKey ?? this.keepaliveScheduler.getLastExecutedSlotKey(),
+            ok: false,
+            summary,
+          });
+          this.opts.logManager?.info('studio-main', `[MuseGateway] Keepalive (${reason}): ${summary}`);
+          return { ok: false, summary };
+        }
+
+        let okCount = 0;
+        let failCount = 0;
+        for (const acc of targets) {
+          if (this.disposed) break;
+          const res = await this.testAccount(acc.id);
+          if (res.ok) okCount += 1;
+          else failCount += 1;
+        }
+
+        const finishedAt = (this.opts.now ?? Date.now)();
+        const ok = failCount === 0;
+        const summary = `已完成全池保活：${okCount} 个正常${failCount > 0 ? `，${failCount} 个异常` : ''}`;
+        if (reason === 'manual') {
+          this.keepaliveScheduler.markExternalRun(finishedAt);
+        }
+        this.store.recordKeepaliveResult({
+          runAt: finishedAt,
+          slotKey: meta?.slotKey ?? this.keepaliveScheduler.getLastExecutedSlotKey(),
+          ok,
+          summary,
+        });
+        this.opts.logManager?.info('studio-main', `[MuseGateway] Keepalive (${reason}): ${summary}`);
+        return { ok, summary };
+      } finally {
+        this.keepaliveRunning = false;
+        this.keepaliveInFlight = null;
+        this.opts.onStatusChanged?.();
+      }
+    })();
+
+    this.keepaliveInFlight = run;
+    return run;
   }
 
   async queryAccountQuota(accountId: string): Promise<{ ok: boolean; quota?: MuseQuotaDto; error?: string }> {
@@ -470,7 +540,8 @@ export class MuseGatewayService {
 
   async dispose(): Promise<void> {
     this.disposed = true;
-    this.stopBackgroundTimers();
+    this.keepaliveScheduler.dispose();
+    this.stopCleanupTimer();
     await Promise.allSettled([this.httpServer.stop(), this.worker.disposeAll()]);
     this.store.flush();
   }

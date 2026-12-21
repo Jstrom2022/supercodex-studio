@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Copy,
   Eye,
   EyeOff,
@@ -17,8 +18,17 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
-import { useI18n, type MuseAccountPublicDto, type ShellStateSnapshot } from '@shared';
+import {
+  MAX_MUSE_KEEPALIVE_TIMES,
+  MUSE_KEEPALIVE_TIME_RE,
+  normalizeMuseKeepaliveTimes,
+  useI18n,
+  type MessageKey,
+  type MuseAccountPublicDto,
+  type ShellStateSnapshot,
+} from '@shared';
 import { getShellApi } from '../shell-api';
 import { SectionHeader, Switch, SwitchRow } from './ui';
 
@@ -36,6 +46,30 @@ function formatRemainingExpiry(expiresAt: number | null, estimated: boolean): st
   const days = Math.floor(hours / 24);
   const label = days >= 1 ? `${days}d ${hours % 24}h` : `${Math.max(1, hours)}h`;
   return estimated ? `~${label}` : label;
+}
+
+function formatClockHHMM(timestampMs: number): string {
+  const dt = new Date(timestampMs);
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function formatNextKeepaliveLabel(
+  timestampMs: number,
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+): string {
+  const target = new Date(timestampMs);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const dayDiff = Math.round((targetStart - todayStart) / 86_400_000);
+  const hhmm = formatClockHHMM(timestampMs);
+  if (dayDiff === 0) return t('studio.muse.keepaliveToday', { time: hhmm });
+  if (dayDiff === 1) return t('studio.muse.keepaliveTomorrow', { time: hhmm });
+  const m = String(target.getMonth() + 1).padStart(2, '0');
+  const d = String(target.getDate()).padStart(2, '0');
+  return `${m}-${d} ${hhmm}`;
 }
 
 export const MuseGatewaySettingsSection: React.FC<MuseGatewaySettingsSectionProps> = ({
@@ -61,6 +95,9 @@ export const MuseGatewaySettingsSection: React.FC<MuseGatewaySettingsSectionProp
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [concurrencyInput, setConcurrencyInput] = useState(String(cfg.maxConcurrency));
   const [retentionInput, setRetentionInput] = useState(String(cfg.mediaRetentionDays));
+  const [newKeepaliveTime, setNewKeepaliveTime] = useState('12:00');
+
+  const keepaliveTimes = normalizeMuseKeepaliveTimes(cfg.keepaliveTimes ?? []);
 
   useEffect(() => {
     setPortInput(String(cfg.port));
@@ -204,6 +241,43 @@ export const MuseGatewaySettingsSection: React.FC<MuseGatewaySettingsSectionProp
       const res = await api.keepaliveAllMuseAccounts();
       onStateChange(res.state);
       setNotice({ ok: res.ok, text: res.summary });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleAddKeepaliveTime = async () => {
+    const candidate = newKeepaliveTime.trim();
+    if (!MUSE_KEEPALIVE_TIME_RE.test(candidate)) {
+      setNotice({ ok: false, text: t('studio.muse.keepaliveInvalidTime') });
+      return;
+    }
+    if (keepaliveTimes.includes(candidate)) {
+      setNotice({ ok: false, text: t('studio.muse.keepaliveDuplicateTime', { time: candidate }) });
+      return;
+    }
+    if (keepaliveTimes.length >= MAX_MUSE_KEEPALIVE_TIMES) {
+      setNotice({ ok: false, text: t('studio.muse.keepaliveMaxTimes', { max: MAX_MUSE_KEEPALIVE_TIMES }) });
+      return;
+    }
+    setBusyKey('keepalive-times');
+    try {
+      const nextTimes = normalizeMuseKeepaliveTimes([...keepaliveTimes, candidate]);
+      const next = await api.updateMuseGatewayConfig({ keepaliveTimes: nextTimes });
+      onStateChange(next);
+      setNotice(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRemoveKeepaliveTime = async (targetTime: string) => {
+    setBusyKey('keepalive-times');
+    try {
+      const nextTimes = keepaliveTimes.filter(item => item !== targetTime);
+      const next = await api.updateMuseGatewayConfig({ keepaliveTimes: nextTimes });
+      onStateChange(next);
+      setNotice(null);
     } finally {
       setBusyKey(null);
     }
@@ -457,15 +531,126 @@ export const MuseGatewaySettingsSection: React.FC<MuseGatewaySettingsSectionProp
             onStateChange(await api.updateMuseGatewayConfig({ useWorkspaceSession: checked }))
           }
         />
-        <SwitchRow
-          label={t('studio.muse.keepaliveToggle')}
-          description={t('studio.muse.keepaliveHint')}
-          checked={cfg.keepaliveEnabled}
-          tone="emerald"
-          onChange={async checked =>
-            onStateChange(await api.updateMuseGatewayConfig({ keepaliveEnabled: checked }))
-          }
-        />
+        <div data-testid="muse-keepalive-section">
+          <SwitchRow
+            label={t('studio.muse.keepaliveToggle')}
+            description={t('studio.muse.keepaliveHint')}
+            checked={cfg.keepaliveEnabled}
+            tone="emerald"
+            onChange={async checked =>
+              onStateChange(await api.updateMuseGatewayConfig({ keepaliveEnabled: checked }))
+            }
+          />
+
+          {cfg.keepaliveEnabled && (
+            <div className="px-3 pb-3 pt-0.5 space-y-2" data-testid="muse-keepalive-schedule">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sc-secondary">
+                  <Clock className="w-3 h-3 opacity-75" />
+                  <span>{t('studio.muse.keepaliveTimesLabel')}</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="time"
+                    value={newKeepaliveTime}
+                    onChange={e => setNewKeepaliveTime(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAddKeepaliveTime();
+                      }
+                    }}
+                    className="px-2 py-1 font-mono text-[11px] sc-input"
+                    data-testid="muse-keepalive-time-input"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || keepaliveTimes.length >= MAX_MUSE_KEEPALIVE_TIMES}
+                    onClick={() => void handleAddKeepaliveTime()}
+                    data-testid="muse-keepalive-add-time-btn"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-[7px] sc-btn-secondary disabled:opacity-45 text-[11px]"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{t('studio.muse.keepaliveAddTime')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {keepaliveTimes.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5" data-testid="muse-keepalive-time-chips">
+                  {keepaliveTimes.map(time => (
+                    <span
+                      key={time}
+                      className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-sc-inset border border-sc-border text-[11px] font-mono text-sc-text"
+                    >
+                      <span>{time}</span>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleRemoveKeepaliveTime(time)}
+                        aria-label={t('studio.muse.keepaliveRemoveTimeAria', { time })}
+                        className="p-0.5 rounded text-sc-muted hover:text-[var(--rose-solid)] disabled:opacity-40"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-sc-amber leading-snug">
+                  {t('studio.muse.keepaliveEmptyHint')}
+                </p>
+              )}
+
+              {(status.keepaliveRunning || status.nextKeepaliveAt || status.lastKeepaliveAt) && (
+                <div
+                  data-testid="muse-keepalive-status"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] leading-snug"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      status.keepaliveRunning
+                        ? 'bg-[var(--emerald-solid)] animate-pulse'
+                        : status.lastKeepaliveOk === false
+                          ? 'bg-[var(--amber-solid)]'
+                          : status.nextKeepaliveAt
+                            ? 'bg-[var(--emerald-solid)]'
+                            : 'bg-sc-faint'
+                    }`}
+                  />
+                  {status.keepaliveRunning ? (
+                    <span className="text-sc-emerald">{t('studio.muse.keepaliveRunning')}</span>
+                  ) : (
+                    <>
+                      {status.nextKeepaliveAt && (
+                        <span className="text-sc-secondary">
+                          {t('studio.muse.keepaliveNext', {
+                            time: formatNextKeepaliveLabel(status.nextKeepaliveAt, t),
+                          })}
+                        </span>
+                      )}
+                      {status.nextKeepaliveAt && status.lastKeepaliveAt && status.lastKeepaliveSummary && (
+                        <span className="text-sc-faint">·</span>
+                      )}
+                      {status.lastKeepaliveAt && status.lastKeepaliveSummary && (
+                        <span
+                          className={
+                            status.lastKeepaliveOk === false ? 'text-sc-amber' : 'text-sc-muted'
+                          }
+                        >
+                          {t('studio.muse.keepaliveLast', {
+                            time: formatClockHHMM(status.lastKeepaliveAt),
+                            summary: status.lastKeepaliveSummary,
+                          })}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -475,11 +660,13 @@ export const MuseGatewaySettingsSection: React.FC<MuseGatewaySettingsSectionProp
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                disabled={busyKey !== null}
+                disabled={busyKey !== null || status.keepaliveRunning}
                 onClick={() => void handleKeepaliveAll()}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[11px]"
               >
-                <RefreshCw className={`w-3 h-3 ${busyKey === 'keepalive-all' ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`w-3 h-3 ${busyKey === 'keepalive-all' || status.keepaliveRunning ? 'animate-spin' : ''}`}
+                />
                 <span>{t('studio.muse.keepaliveAll')}</span>
               </button>
               <button

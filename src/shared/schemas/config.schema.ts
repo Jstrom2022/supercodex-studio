@@ -92,6 +92,21 @@ export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>;
 export const CookieSyncBrowserSchema = z.enum(['chrome', 'edge']);
 export type CookieSyncBrowser = z.infer<typeof CookieSyncBrowserSchema>;
 
+export const DEFAULT_MUSE_KEEPALIVE_TIMES = ['09:00', '21:00'] as const;
+export const MAX_MUSE_KEEPALIVE_TIMES = 12;
+export const MUSE_KEEPALIVE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function normalizeMuseKeepaliveTimes(times: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const raw of times) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (MUSE_KEEPALIVE_TIME_RE.test(trimmed)) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique).sort().slice(0, MAX_MUSE_KEEPALIVE_TIMES);
+}
+
 export const MuseGatewayConfigSchema = z.object({
   enabled: z.boolean().default(false),
   port: z.number().int().min(1024).max(65535).default(18610),
@@ -99,6 +114,11 @@ export const MuseGatewayConfigSchema = z.object({
   maxConcurrency: z.number().int().min(1).max(4).default(2),
   useWorkspaceSession: z.boolean().default(true),
   keepaliveEnabled: z.boolean().default(true),
+  keepaliveTimes: z
+    .array(z.string().regex(MUSE_KEEPALIVE_TIME_RE))
+    .max(MAX_MUSE_KEEPALIVE_TIMES)
+    .default(() => [...DEFAULT_MUSE_KEEPALIVE_TIMES])
+    .transform(arr => Array.from(new Set(arr)).sort()),
   estimateUsage: z.boolean().default(false),
   allowPrivateRefImages: z.boolean().default(false),
   mediaRetentionDays: z.number().int().min(0).max(365).default(7),

@@ -680,6 +680,37 @@ export const GOOGLE_ROTATING_COOKIE_SPECS = [
   { hostKey: 'accounts.google.com', name: '__Host-GAPSTS' },
 ] as const;
 
+/**
+ * Paired core Google authentication cookies synced together with DBSC rotating cookies
+ * whenever Chrome/Edge re-issues `__Secure-1PSID` (e.g. multi-account switching,
+ * `AddSession`, or `SetSID` session refresh) so Studio never gets stranded on an
+ * orphaned PSID that can no longer be renewed.
+ */
+export const GOOGLE_SESSION_COOKIE_SPECS = [
+  { hostKey: '.google.com', name: 'SID' },
+  { hostKey: '.google.com', name: 'HSID' },
+  { hostKey: '.google.com', name: 'SSID' },
+  { hostKey: '.google.com', name: 'APISID' },
+  { hostKey: '.google.com', name: 'SAPISID' },
+  { hostKey: '.google.com', name: '__Secure-1PSID' },
+  { hostKey: '.google.com', name: '__Secure-3PSID' },
+  { hostKey: '.google.com', name: '__Secure-1PAPISID' },
+  { hostKey: '.google.com', name: '__Secure-3PAPISID' },
+  { hostKey: '.google.com', name: 'SIDCC' },
+  { hostKey: '.google.com', name: '__Secure-1PSIDCC' },
+  { hostKey: '.google.com', name: '__Secure-3PSIDCC' },
+  { hostKey: 'accounts.google.com', name: 'LSID' },
+  { hostKey: 'accounts.google.com', name: '__Host-1PLSID' },
+  { hostKey: 'accounts.google.com', name: '__Host-3PLSID' },
+  { hostKey: 'accounts.google.com', name: '__Host-GAPS' },
+  { hostKey: 'accounts.google.com', name: 'ACCOUNT_CHOOSER' },
+] as const;
+
+const GOOGLE_ALL_SYNC_COOKIE_SPECS = [
+  ...GOOGLE_SESSION_COOKIE_SPECS,
+  ...GOOGLE_ROTATING_COOKIE_SPECS,
+] as const;
+
 const GOOGLE_SESSION_ANCHOR_HOST = '.google.com';
 const GOOGLE_SESSION_ANCHOR_NAME = '__Secure-1PSID';
 
@@ -713,8 +744,8 @@ async function readCookieRowsFromSqlite(
     const tmpCopy = path.join(tmpDir, 'Cookies');
 
     fs.copyFileSync(dbPath, tmpCopy);
-    // Copy WAL/SHM sidecars if present so recent logins/rotations are included without touching the live browser DB
-    for (const suffix of ['-wal', '-shm']) {
+    // Copy WAL/SHM/rollback-journal sidecars if present so recent logins/rotations are included cleanly
+    for (const suffix of ['-wal', '-shm', '-journal']) {
       const sidecar = `${dbPath}${suffix}`;
       if (fs.existsSync(sidecar)) {
         try {
@@ -1071,27 +1102,45 @@ export interface SyncGoogleRotatingCookiesOptions {
 
 export interface SyncGoogleRotatingCookiesResult {
   ok: boolean;
-  status: 'synced' | 'unchanged' | 'account-mismatch' | 'needs-reauth' | 'error';
+  status: 'synced' | 'unchanged' | 'signed-out' | 'needs-reauth' | 'error';
   updatedCount: number;
+  /** True when the browser re-issued `__Secure-1PSID` and paired core Google session cookies were synced alongside rotating tokens. */
+  sessionRotated?: boolean;
   profileName?: string;
   dbMtimeMs?: number;
   error?: string;
 }
 
-const GOOGLE_ROTATING_QUERY_SQL = `
+function buildGoogleSyncQuerySql(): string {
+  const byHost = new Map<string, string[]>();
+  for (const spec of GOOGLE_ALL_SYNC_COOKIE_SPECS) {
+    const list = byHost.get(spec.hostKey) ?? [];
+    list.push(`'${spec.name}'`);
+    byHost.set(spec.hostKey, list);
+  }
+  const clauses = [...byHost.entries()].map(
+    ([hostKey, names]) => `(host_key = '${hostKey}' AND name IN (${names.join(', ')}))`,
+  );
+  return `
   SELECT host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite
   FROM cookies
-  WHERE (host_key = '.google.com' AND name IN ('__Secure-1PSID', '__Secure-1PSIDTS', '__Secure-3PSIDTS', '__Secure-1PSIDRTS', '__Secure-3PSIDRTS'))
-     OR (host_key = 'accounts.google.com' AND name = '__Host-GAPSTS')
+  WHERE ${clauses.join('\n     OR ')}
 `;
+}
+
+const GOOGLE_SYNC_QUERY_SQL = buildGoogleSyncQuerySql();
 
 /**
- * Silently syncs only Chrome/Edge's rotating Google DBSC cookies (`__Secure-1PSIDTS`,
- * `__Secure-3PSIDTS`, `__Secure-1PSIDRTS`, `__Secure-3PSIDRTS`, `__Host-GAPSTS`) into
- * `persist:ai-workspace` without reloading tabs or triggering OS Keychain prompts.
+ * Silently syncs Google DBSC rotating cookies (`__Secure-1PSIDTS`, `__Secure-3PSIDTS`,
+ * `__Secure-1PSIDRTS`, `__Secure-3PSIDRTS`, `__Host-GAPSTS`) from the authorized Chrome/Edge
+ * profile into `persist:ai-workspace` without reloading tabs or triggering OS Keychain prompts.
  *
- * Verifies `__Secure-1PSID` matches between the source browser and Studio before writing
- * so switching accounts in either browser never causes cross-account cookie contamination.
+ * - Fast path (same `__Secure-1PSID`): updates only the 5 rotating DBSC cookies.
+ * - Session-rotation path (browser re-issued `__Secure-1PSID`, e.g. multi-account switch /
+ *   `AddSession` / `SetSID`): atomically syncs the paired core Google session cookies together
+ *   with the new rotating tokens so Studio stays logged in instead of stalling until expiry.
+ * - Signed-out guard: if the source browser has no active `__Secure-1PSID`, skips writes so
+ *   Studio's current session is preserved.
  */
 export async function syncGoogleRotatingCookies(
   ses: Session,
@@ -1133,7 +1182,7 @@ export async function syncGoogleRotatingCookies(
   let dbMetaVersion: number | undefined;
   let rows: RawCookieRow[];
   try {
-    const read = await readCookieRowsFromSqlite(target.dbPath, GOOGLE_ROTATING_QUERY_SQL);
+    const read = await readCookieRowsFromSqlite(target.dbPath, GOOGLE_SYNC_QUERY_SQL);
     dbMetaVersion = read.dbMetaVersion;
     rows = read.rows;
   } catch (err) {
@@ -1149,7 +1198,7 @@ export async function syncGoogleRotatingCookies(
   if (rows.length === 0) {
     return {
       ok: true,
-      status: 'account-mismatch',
+      status: 'signed-out',
       updatedCount: 0,
       profileName: target.profileName,
       dbMtimeMs,
@@ -1176,6 +1225,7 @@ export async function syncGoogleRotatingCookies(
     row: RawCookieRow;
     host: string;
     name: string;
+    path: string;
     value: string;
     expirationDate: number | undefined;
   }
@@ -1204,7 +1254,8 @@ export async function syncGoogleRotatingCookies(
     }
 
     if (cookieValue !== null) {
-      decodedRows.push({ row, host, name, value: cookieValue, expirationDate });
+      const cookiePath = row.path && row.path.startsWith('/') ? row.path : '/';
+      decodedRows.push({ row, host, name, path: cookiePath, value: cookieValue, expirationDate });
     }
   }
 
@@ -1218,14 +1269,16 @@ export async function syncGoogleRotatingCookies(
     };
   }
 
-  // Verify the session anchor (__Secure-1PSID) matches between browser and Studio to avoid cross-account mixing
-  const browserAnchor = decodedRows.find(
-    d => d.host === GOOGLE_SESSION_ANCHOR_HOST && d.name === GOOGLE_SESSION_ANCHOR_NAME,
-  );
+  const findDecodedCookie = (hostKey: string, name: string): DecodedRow | undefined =>
+    decodedRows.find(d => d.host === hostKey && d.name === name && d.path === '/') ??
+    decodedRows.find(d => d.host === hostKey && d.name === name);
+
+  // Skip when source browser has signed out of Google so we never clobber Studio's existing session
+  const browserAnchor = findDecodedCookie(GOOGLE_SESSION_ANCHOR_HOST, GOOGLE_SESSION_ANCHOR_NAME);
   if (!browserAnchor) {
     return {
       ok: true,
-      status: 'account-mismatch',
+      status: 'signed-out',
       updatedCount: 0,
       profileName: target.profileName,
       dbMtimeMs,
@@ -1245,36 +1298,39 @@ export async function syncGoogleRotatingCookies(
     };
   }
 
-  const studioAnchor = existingStudioCookies.find(
-    c => (c.domain || '').toLowerCase() === GOOGLE_SESSION_ANCHOR_HOST && c.name === GOOGLE_SESSION_ANCHOR_NAME,
-  );
-  if (!studioAnchor || studioAnchor.value !== browserAnchor.value) {
-    return {
-      ok: true,
-      status: 'account-mismatch',
-      updatedCount: 0,
-      profileName: target.profileName,
-      dbMtimeMs,
-    };
-  }
+  const studioAnchor =
+    existingStudioCookies.find(
+      c =>
+        (c.domain || '').toLowerCase() === GOOGLE_SESSION_ANCHOR_HOST &&
+        c.name === GOOGLE_SESSION_ANCHOR_NAME &&
+        (c.path || '/') === '/',
+    ) ??
+    existingStudioCookies.find(
+      c => (c.domain || '').toLowerCase() === GOOGLE_SESSION_ANCHOR_HOST && c.name === GOOGLE_SESSION_ANCHOR_NAME,
+    );
 
-  // Build lookup map for existing rotating cookies inside Studio
-  const studioRotatingMap = new Map<string, Electron.Cookie>();
+  // When Chrome/Edge re-issues __Secure-1PSID (multi-account switch, AddSession, SetSID),
+  // rotating DBSC tokens are bound to the new PSID — sync the full paired Google session set.
+  const sessionRotated = !studioAnchor || studioAnchor.value !== browserAnchor.value;
+  const targetSpecs = sessionRotated ? GOOGLE_ALL_SYNC_COOKIE_SPECS : GOOGLE_ROTATING_COOKIE_SPECS;
+
+  // Build lookup map for existing cookies inside Studio
+  const studioCookieMap = new Map<string, Electron.Cookie>();
   for (const cookie of existingStudioCookies) {
     const dom = (cookie.domain || '').toLowerCase();
     const cookiePath = cookie.path || '/';
-    studioRotatingMap.set(`${dom}|${cookie.name}|${cookiePath}`, cookie);
+    studioCookieMap.set(`${dom}|${cookie.name}|${cookiePath}`, cookie);
   }
 
   let updatedCount = 0;
-  for (const spec of GOOGLE_ROTATING_COOKIE_SPECS) {
-    const incoming = decodedRows.find(d => d.host === spec.hostKey && d.name === spec.name);
+  for (const spec of targetSpecs) {
+    const incoming = findDecodedCookie(spec.hostKey, spec.name);
     if (!incoming) continue;
 
     const details = buildElectronCookieDetails(incoming.row, incoming.value, incoming.expirationDate);
     const lookupDomain = details.domain ? details.domain.toLowerCase() : spec.hostKey;
     const lookupPath = details.path || '/';
-    const current = studioRotatingMap.get(`${lookupDomain}|${spec.name}|${lookupPath}`);
+    const current = studioCookieMap.get(`${lookupDomain}|${spec.name}|${lookupPath}`);
 
     const valueChanged = !current || current.value !== incoming.value;
     const expiryExtended =
@@ -1305,6 +1361,7 @@ export async function syncGoogleRotatingCookies(
     ok: true,
     status: updatedCount > 0 ? 'synced' : 'unchanged',
     updatedCount,
+    sessionRotated: sessionRotated && updatedCount > 0,
     profileName: target.profileName,
     dbMtimeMs,
   };

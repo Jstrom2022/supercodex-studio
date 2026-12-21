@@ -120,10 +120,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         text: t('studio.settings.cookieSyncStatusNeedsReauth'),
       };
     }
-    if (cookieSyncStatus.lastResult === 'account-mismatch') {
+    if (cookieSyncStatus.lastResult === 'signed-out') {
       return {
         tone: 'warn' as const,
-        text: t('studio.settings.cookieSyncStatusMismatch', { source: sourceLabel }),
+        text: t('studio.settings.cookieSyncStatusSignedOut', { source: sourceLabel }),
       };
     }
     if (cookieSyncStatus.lastResult === 'error') {

@@ -24,6 +24,7 @@ import {
   decryptMacChromiumCookieValue,
   deriveMacChromiumCookieKey,
   GOOGLE_ROTATING_COOKIE_SPECS,
+  GOOGLE_SESSION_COOKIE_SPECS,
   importSystemBrowserCookies,
   isAuthPageUrl,
   isDedicatedAuthHost,
@@ -496,7 +497,9 @@ function createGoogleCookiesTestDb(options: {
   baseDir: string;
   profileName?: string;
   password: string;
-  psidValue: string;
+  psidValue?: string | null;
+  psidExpiresSec?: number;
+  sessionValues?: Partial<Record<string, { value: string; expiresSec?: number }>>;
   rotatingValues: Partial<Record<string, { value: string; expiresSec?: number }>>;
 }): string {
   const profileName = options.profileName ?? 'Default';
@@ -535,18 +538,40 @@ function createGoogleCookiesTestDb(options: {
       'INSERT INTO cookies (host_key, name, value, encrypted_value, path, is_secure, is_httponly, expires_utc, samesite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
 
-    // Anchor cookie (__Secure-1PSID)
-    insert.run(
-      '.google.com',
-      '__Secure-1PSID',
-      '',
-      encryptMacV10Cookie(options.password, '.google.com', options.psidValue, true),
-      '/',
-      1,
-      1,
-      toChromiumUtc(defaultExpSec),
-      0,
-    );
+    // Anchor cookie (__Secure-1PSID) unless explicitly omitted to simulate signed-out browser
+    if (options.psidValue) {
+      insert.run(
+        '.google.com',
+        '__Secure-1PSID',
+        '',
+        encryptMacV10Cookie(options.password, '.google.com', options.psidValue, true),
+        '/',
+        1,
+        1,
+        toChromiumUtc(options.psidExpiresSec ?? defaultExpSec),
+        0,
+      );
+    }
+
+    // Paired core Google session cookies
+    if (options.sessionValues) {
+      for (const spec of GOOGLE_SESSION_COOKIE_SPECS) {
+        if (spec.name === '__Secure-1PSID') continue;
+        const entry = options.sessionValues[spec.name];
+        if (!entry) continue;
+        insert.run(
+          spec.hostKey,
+          spec.name,
+          '',
+          encryptMacV10Cookie(options.password, spec.hostKey, entry.value, true),
+          '/',
+          1,
+          spec.name.includes('PSID') || spec.name.startsWith('__Host-') ? 1 : 0,
+          toChromiumUtc(entry.expiresSec ?? defaultExpSec),
+          spec.name.includes('3P') ? 0 : 1,
+        );
+      }
+    }
 
     // Rotating DBSC cookies
     for (const spec of GOOGLE_ROTATING_COOKIE_SPECS) {
@@ -606,6 +631,12 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
       baseDir,
       password,
       psidValue: 'anchor_psid_same_account',
+      sessionValues: {
+        SID: { value: 'sid_should_not_touch_on_fast_path', expiresSec: expSec },
+        SAPISID: { value: 'sapisid_should_not_touch_on_fast_path', expiresSec: expSec },
+        SIDCC: { value: 'sidcc_should_not_touch_on_fast_path', expiresSec: expSec },
+        '__Host-GAPS': { value: 'gaps_should_not_touch_on_fast_path', expiresSec: expSec },
+      },
       rotatingValues: {
         '__Secure-1PSIDTS': { value: 'ts1_new', expiresSec: expSec },
         '__Secure-3PSIDTS': { value: 'ts3_new', expiresSec: expSec },
@@ -643,7 +674,7 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
     const flushStore = vi.fn(async () => {});
     const fakeSession = { cookies: { get: getSpy, set: setSpy, flushStore } } as unknown as Session;
 
-    // 1. First sync updates all 5 rotating cookies and never touches __Secure-1PSID / NID / claude.ai
+    // 1. First sync updates all 5 rotating cookies and never touches core session / NID / claude.ai
     const res1 = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
       baseDirOverride: baseDir,
       profileName: 'Default',
@@ -651,6 +682,7 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
     });
     expect(res1.ok).toBe(true);
     expect(res1.status).toBe('synced');
+    expect(res1.sessionRotated).toBe(false);
     expect(res1.updatedCount).toBe(5);
     expect(res1.dbMtimeMs).toBeGreaterThan(0);
     expect(flushStore).toHaveBeenCalledTimes(1);
@@ -695,17 +727,125 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
     expect(flushStore).not.toHaveBeenCalled();
   });
 
-  it('skips all writes with account-mismatch when __Secure-1PSID differs between browser and Studio', async () => {
+  it('syncs paired Google core session + rotating cookies when browser re-issues __Secure-1PSID without touching unrelated domains', async () => {
     const baseDir = makeTmpDir();
-    const password = 'dbsc-mismatch-password';
+    const password = 'dbsc-rotation-password';
+    const aesKey = deriveMacChromiumCookieKey(password);
+    const expSec = Math.floor(Date.now() / 1000) + 3600 * 12;
+
+    createGoogleCookiesTestDb({
+      baseDir,
+      password,
+      psidValue: 'psid_reissued_after_multi_account_switch',
+      sessionValues: {
+        SID: { value: 'sid_new', expiresSec: expSec },
+        HSID: { value: 'hsid_new', expiresSec: expSec },
+        SSID: { value: 'ssid_new', expiresSec: expSec },
+        APISID: { value: 'apisid_new', expiresSec: expSec },
+        SAPISID: { value: 'sapisid_new', expiresSec: expSec },
+        '__Secure-3PSID': { value: 'psid3_new', expiresSec: expSec },
+        '__Secure-1PAPISID': { value: 'papisid1_new', expiresSec: expSec },
+        '__Secure-3PAPISID': { value: 'papisid3_new', expiresSec: expSec },
+        SIDCC: { value: 'sidcc_new', expiresSec: expSec },
+        '__Secure-1PSIDCC': { value: 'psidcc1_new', expiresSec: expSec },
+        '__Secure-3PSIDCC': { value: 'psidcc3_new', expiresSec: expSec },
+        LSID: { value: 'lsid_new', expiresSec: expSec },
+        '__Host-1PLSID': { value: 'plsid1_new', expiresSec: expSec },
+        '__Host-3PLSID': { value: 'plsid3_new', expiresSec: expSec },
+        '__Host-GAPS': { value: 'gaps_new', expiresSec: expSec },
+        ACCOUNT_CHOOSER: { value: 'chooser_new', expiresSec: expSec },
+      },
+      rotatingValues: {
+        '__Secure-1PSIDTS': { value: 'ts1_reissued', expiresSec: expSec },
+        '__Secure-3PSIDTS': { value: 'ts3_reissued', expiresSec: expSec },
+        '__Secure-1PSIDRTS': { value: 'rts1_reissued', expiresSec: expSec },
+        '__Secure-3PSIDRTS': { value: 'rts3_reissued', expiresSec: expSec },
+        '__Host-GAPSTS': { value: 'gapsts_reissued', expiresSec: expSec },
+      },
+    });
+
+    const jar: Array<Partial<Electron.Cookie>> = [
+      { domain: '.google.com', name: '__Secure-1PSID', value: 'psid_old_before_switch', path: '/', expirationDate: expSec },
+      { domain: '.google.com', name: 'SAPISID', value: 'sapisid_old', path: '/', expirationDate: expSec },
+      { domain: '.google.com', name: '__Secure-1PSIDTS', value: 'ts1_old', path: '/', expirationDate: expSec - 600 },
+      { domain: '.claude.ai', name: 'sessionKey', value: 'claude_untouched', path: '/', expirationDate: expSec },
+    ];
+
+    const setCalls: CookiesSetDetails[] = [];
+    const setSpy = vi.fn(async (details: CookiesSetDetails) => {
+      setCalls.push(details);
+      const dom = details.domain ?? new URL(details.url).hostname;
+      const idx = jar.findIndex(c => c.domain === dom && c.name === details.name && (c.path || '/') === (details.path || '/'));
+      const updated = {
+        domain: dom,
+        name: details.name,
+        value: details.value,
+        path: details.path || '/',
+        expirationDate: details.expirationDate,
+      };
+      if (idx >= 0) jar[idx] = updated;
+      else jar.push(updated);
+    });
+    const flushStore = vi.fn(async () => {});
+    const fakeSession = {
+      cookies: {
+        get: vi.fn(async () => jar as Electron.Cookie[]),
+        set: setSpy,
+        flushStore,
+      },
+    } as unknown as Session;
+
+    const res = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      macAesKey: aesKey,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.status).toBe('synced');
+    expect(res.sessionRotated).toBe(true);
+    expect(res.updatedCount).toBe(22);
+    expect(flushStore).toHaveBeenCalledTimes(1);
+
+    const writtenNames = new Set(setCalls.map(c => c.name));
+    expect(writtenNames.has('__Secure-1PSID')).toBe(true);
+    expect(writtenNames.has('SAPISID')).toBe(true);
+    expect(writtenNames.has('__Host-GAPS')).toBe(true);
+    expect(writtenNames.has('__Secure-1PSIDTS')).toBe(true);
+    expect(writtenNames.has('__Host-GAPSTS')).toBe(true);
+    expect(writtenNames.has('NID')).toBe(false);
+    expect(writtenNames.has('sessionKey')).toBe(false);
+
+    // Host-only cookies under accounts.google.com must omit domain
+    const gapsCall = setCalls.find(c => c.name === '__Host-GAPS');
+    expect(gapsCall?.domain).toBeUndefined();
+    expect(gapsCall?.url).toBe('https://accounts.google.com/');
+
+    // Claude cookie remains completely untouched
+    expect(jar.find(c => c.domain === '.claude.ai')?.value).toBe('claude_untouched');
+
+    // Subsequent forced sync with matching __Secure-1PSID takes the fast path with zero writes
+    setCalls.length = 0;
+    const resNext = await syncGoogleRotatingCookies(fakeSession, 'chrome', {
+      baseDirOverride: baseDir,
+      macAesKey: aesKey,
+      force: true,
+    });
+    expect(resNext.ok).toBe(true);
+    expect(resNext.status).toBe('unchanged');
+    expect(resNext.sessionRotated).toBe(false);
+    expect(setCalls).toHaveLength(0);
+  });
+
+  it('skips all writes with signed-out when source browser has no active __Secure-1PSID', async () => {
+    const baseDir = makeTmpDir();
+    const password = 'dbsc-signed-out-password';
     const aesKey = deriveMacChromiumCookieKey(password);
 
     createGoogleCookiesTestDb({
       baseDir,
       password,
-      psidValue: 'chrome_account_B',
+      psidValue: null,
       rotatingValues: {
-        '__Secure-1PSIDTS': { value: 'ts1_from_account_B' },
+        '__Secure-1PSIDTS': { value: 'stale_ts1_without_psid' },
       },
     });
 
@@ -713,7 +853,7 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
     const fakeSession = {
       cookies: {
         get: vi.fn(async () => [
-          { domain: '.google.com', name: '__Secure-1PSID', value: 'studio_account_A', path: '/' },
+          { domain: '.google.com', name: '__Secure-1PSID', value: 'studio_existing_session', path: '/' },
         ]),
         set: setSpy,
         flushStore: vi.fn(async () => {}),
@@ -725,7 +865,7 @@ describe('Google DBSC Rotating Cookie Incremental Sync', () => {
       macAesKey: aesKey,
     });
     expect(res.ok).toBe(true);
-    expect(res.status).toBe('account-mismatch');
+    expect(res.status).toBe('signed-out');
     expect(res.updatedCount).toBe(0);
     expect(setSpy).not.toHaveBeenCalled();
   });
@@ -933,6 +1073,61 @@ describe('CookieSyncManager Scheduler & Key Lifecycle', () => {
 
     manager.clearCachedKeys();
     expect(powerMonitor.listenerCount()).toBe(0);
+    manager.dispose();
+  });
+
+  it('keeps cached key and resumes syncing after browser recovers from signed-out state', async () => {
+    vi.useFakeTimers();
+    const dir = makeTmpDir();
+    const vault = createTestVault(dir);
+    const powerMonitor = createFakePowerMonitor();
+    const aesKey = deriveMacChromiumCookieKey('signed-out-mgr-pass');
+    const logInfo = vi.fn();
+    const logWarn = vi.fn();
+
+    const syncFn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 'signed-out' as const,
+        updatedCount: 0,
+        profileName: 'Default',
+        dbMtimeMs: 1_700_000_000_100,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 'synced' as const,
+        updatedCount: 18,
+        sessionRotated: true,
+        profileName: 'Default',
+        dbMtimeMs: 1_700_000_000_200,
+      });
+
+    const manager = new CookieSyncManager({
+      aiSession: {} as Session,
+      vault,
+      logManager: { info: logInfo, warn: logWarn } as never,
+      getSyncConfig: () => ({ enabled: true, browser: 'chrome', profileName: 'Default' }),
+      intervalMs: 10_000,
+      syncFn,
+      powerMonitorLike: powerMonitor,
+    });
+
+    manager.saveCachedKey('chrome', aesKey);
+    manager.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(manager.getStatus().lastResult).toBe('signed-out');
+    expect(manager.getStatus().hasCachedKey).toBe(true);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(manager.getStatus().lastResult).toBe('synced');
+    expect(manager.getStatus().lastUpdatedCount).toBe(18);
+    expect(logInfo).toHaveBeenCalledWith(
+      'studio-main',
+      expect.stringContaining('Google session refreshed in browser; synced 18 paired Google cookie(s).'),
+    );
+
     manager.dispose();
   });
 });

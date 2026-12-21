@@ -1,6 +1,6 @@
 ==============================================================================
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
-SuperCodex Studio v1.0.2
+SuperCodex Studio v1.0.3
 ==============================================================================
 
 SuperCodex Studio is licensed under the GNU General Public License v3.0 or later

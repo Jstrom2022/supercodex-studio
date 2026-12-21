@@ -32,6 +32,13 @@ export interface WorkspaceCookieBridge {
   writeMuseCookies(cookies: MuseCookieMap, cookiesExp: MuseCookieExpiryMap): Promise<void>;
 }
 
+export interface MuseKeepaliveStateRecord {
+  lastRunAt: number | null;
+  lastSlotKey: string | null;
+  lastOk: boolean | null;
+  lastSummary: string | null;
+}
+
 export interface MuseAccountStoreOptions {
   stateDir: string;
   vault: SecretVault;
@@ -72,6 +79,12 @@ export class MuseAccountStore {
 
   private poolMetas: MuseAccountMeta[] = [];
   private workspaceMeta: MuseAccountMeta;
+  private keepaliveState: MuseKeepaliveStateRecord = {
+    lastRunAt: null,
+    lastSlotKey: null,
+    lastOk: null,
+    lastSummary: null,
+  };
   private cachedWorkspaceCreds: MuseSessionCredentials = { cookies: {}, cookiesExp: {} };
   private tasks = new Map<string, MuseTaskRecord>();
   private lastTaskFlushMs = 0;
@@ -110,6 +123,7 @@ export class MuseAccountStore {
     const saved = readJsonFile<{
       workspace?: Partial<MuseAccountMeta>;
       pool?: MuseAccountMeta[];
+      keepalive?: Partial<MuseKeepaliveStateRecord>;
     }>(this.accountsFile, {});
 
     if (saved.workspace && typeof saved.workspace === 'object') {
@@ -119,6 +133,15 @@ export class MuseAccountStore {
       this.poolMetas = saved.pool.filter(
         a => a && typeof a === 'object' && typeof a.id === 'string' && a.id !== WORKSPACE_ACCOUNT_ID,
       );
+    }
+    if (saved.keepalive && typeof saved.keepalive === 'object') {
+      const ka = saved.keepalive;
+      this.keepaliveState = {
+        lastRunAt: typeof ka.lastRunAt === 'number' && Number.isFinite(ka.lastRunAt) ? ka.lastRunAt : null,
+        lastSlotKey: typeof ka.lastSlotKey === 'string' && ka.lastSlotKey.trim() ? ka.lastSlotKey.trim() : null,
+        lastOk: typeof ka.lastOk === 'boolean' ? ka.lastOk : null,
+        lastSummary: typeof ka.lastSummary === 'string' ? ka.lastSummary.slice(0, 300) : null,
+      };
     }
 
     const savedTasks = readJsonFile<Record<string, MuseTaskRecord>>(this.tasksFile, {});
@@ -140,7 +163,28 @@ export class MuseAccountStore {
     writeJsonAtomic(this.accountsFile, {
       workspace: this.workspaceMeta,
       pool: this.poolMetas,
+      keepalive: this.keepaliveState,
     });
+  }
+
+  getKeepaliveState(): MuseKeepaliveStateRecord {
+    return { ...this.keepaliveState };
+  }
+
+  recordKeepaliveResult(input: {
+    runAt: number;
+    slotKey?: string | null;
+    ok: boolean;
+    summary: string;
+  }): void {
+    this.keepaliveState = {
+      lastRunAt: input.runAt,
+      lastSlotKey: input.slotKey !== undefined ? input.slotKey : this.keepaliveState.lastSlotKey,
+      lastOk: input.ok,
+      lastSummary: input.summary.slice(0, 300),
+    };
+    this.saveAccounts();
+    this.opts.onChange?.();
   }
 
   private saveTasks(force = false): void {
