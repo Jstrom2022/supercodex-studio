@@ -141,9 +141,9 @@ export const App: React.FC = () => {
 
   if (!state) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-sc-app text-sc-muted text-xs">
-        <BrandMark className="w-8 h-8 opacity-90" />
-        <span className="tracking-wide">Loading SuperCodex Studio…</span>
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3.5 bg-sc-app text-sc-muted text-[12px]">
+        <BrandMark className="w-9 h-9 opacity-90 rounded-[9px]" />
+        <span className="tracking-wide text-sc-secondary">SuperCodex Studio</span>
       </div>
     );
   }
@@ -212,9 +212,18 @@ export const App: React.FC = () => {
               }}
             >
               {state.tabs.length === 0 && (
-                <div className="flex flex-col items-center gap-3 px-6 text-center">
-                  <BrandMark className="w-9 h-9 opacity-60" />
-                  <span className="text-sc-muted">{t('studio.emptyChat')}</span>
+                <div className="flex flex-col items-center gap-4 px-8 py-7 rounded-2xl sc-card max-w-sm text-center">
+                  <BrandMark className="w-10 h-10 opacity-85 rounded-[10px]" />
+                  <p className="text-[12.5px] text-sc-secondary leading-relaxed">
+                    {t('studio.emptyChat')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('new-tab')}
+                    className="h-[32px] px-4 rounded-[8px] sc-btn-primary text-[12px] font-medium"
+                  >
+                    {t('studio.topbar.newTab')}
+                  </button>
                 </div>
               )}
             </div>

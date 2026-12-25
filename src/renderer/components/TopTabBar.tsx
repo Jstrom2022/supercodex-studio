@@ -52,28 +52,35 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
   const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) ?? state.tabs[0];
   const showMigrationBadge =
     Boolean(state.legacyDetection?.detected) && !state.config.preferences.migrationBannerDismissed;
+  const reserveMacTrafficLights =
+    state.runtime.hostPlatform === 'darwin' && !state.windowFullScreen;
 
   return (
     <header
-      className="h-[44px] w-full flex items-center gap-2 px-2.5 bg-sc-surface border-b border-sc-border text-sc-text shrink-0"
+      className={`sc-drag-region h-[44px] w-full flex items-center gap-2 pr-2.5 bg-sc-surface border-b border-sc-border text-sc-text shrink-0 select-none ${
+        reserveMacTrafficLights ? 'pl-[78px]' : 'pl-3'
+      }`}
       data-testid="top-tab-bar"
     >
-      {/* Brand mark */}
-      <div className="flex items-center gap-2 pr-2.5 border-r border-sc-border shrink-0">
-        <BrandMark className="w-[22px] h-[22px] shrink-0 rounded-[6px] shadow-sm" />
-        <span className="text-[12.5px] font-semibold tracking-[-0.015em] text-sc-text hidden sm:inline">
+      {/* Brand identity (compact, serene) */}
+      <div className="sc-no-drag flex items-center gap-2 pr-1 shrink-0">
+        <BrandMark className="w-[20px] h-[20px] shrink-0 rounded-[5px]" />
+        <span className="text-[12px] font-semibold tracking-[-0.015em] text-sc-text/90 hidden md:inline">
           SuperCodex
         </span>
       </div>
 
-      {/* Navigation controls */}
-      <div className="flex items-center gap-0.5 shrink-0">
+      {/* Subtle hairline divider */}
+      <span className="w-px h-3.5 bg-sc-border shrink-0 hidden md:block" />
+
+      {/* History & reload controls */}
+      <div className="sc-no-drag flex items-center gap-0.5 shrink-0">
         <button
           type="button"
           onClick={() => activeTab && onGoBackTab(activeTab.id)}
           disabled={!activeTab?.canGoBack}
           title={t('studio.topbar.back')}
-          className="p-1.5 rounded-lg sc-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
+          className="w-[26px] h-[26px] flex items-center justify-center rounded-[7px] sc-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
         </button>
@@ -82,7 +89,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
           onClick={() => activeTab && onGoForwardTab(activeTab.id)}
           disabled={!activeTab?.canGoForward}
           title={t('studio.topbar.forward')}
-          className="p-1.5 rounded-lg sc-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
+          className="w-[26px] h-[26px] flex items-center justify-center rounded-[7px] sc-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
         >
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
@@ -91,7 +98,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
           onClick={() => activeTab && onReloadTab(activeTab.id)}
           disabled={!activeTab}
           title={t('studio.topbar.reloadTab')}
-          className="p-1.5 rounded-lg sc-btn-ghost disabled:opacity-25"
+          className="w-[26px] h-[26px] flex items-center justify-center rounded-[7px] sc-btn-ghost disabled:opacity-25"
         >
           <RotateCw
             className={`w-3.5 h-3.5 ${activeTab?.loading ? 'animate-spin text-sc-accent-text' : ''}`}
@@ -99,7 +106,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
         </button>
       </div>
 
-      {/* AI Chat Tabs Strip */}
+      {/* AI Chat Tabs Strip — empty space remains draggable */}
       <div className="flex-1 flex items-center gap-1 overflow-x-auto min-w-0 py-1">
         {state.tabs.map(tab => {
           const isActive = tab.id === state.activeTabId;
@@ -109,20 +116,22 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
               key={tab.id}
               onClick={() => onActivateTab(tab.id)}
               data-testid={`chat-tab-${tab.id}`}
-              className={`group flex items-center gap-1.5 h-[28px] px-2.5 rounded-[8px] text-[12px] cursor-pointer max-w-[188px] shrink-0 transition-all duration-150 ${
+              className={`sc-no-drag group flex items-center gap-1.5 h-[28px] px-2.5 rounded-[8px] text-[12px] cursor-pointer max-w-[184px] shrink-0 transition-all duration-150 ${
                 isActive
                   ? 'bg-sc-elevated text-sc-text border border-sc-border-default shadow-sc-pill'
-                  : 'text-sc-secondary border border-transparent hover:bg-sc-active hover:text-sc-text'
+                  : 'text-sc-muted border border-transparent hover:bg-sc-active/70 hover:text-sc-text'
               }`}
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/15"
-                style={{ backgroundColor: site?.badgeColor ?? '#5b8def' }}
+                className="w-[7px] h-[7px] rounded-full shrink-0"
+                style={{ backgroundColor: site?.badgeColor ?? '#6e8efb' }}
               />
-              <span className="truncate font-medium">{tab.title || site?.name || 'AI Tab'}</span>
+              <span className={`truncate ${isActive ? 'font-medium' : 'font-normal'}`}>
+                {tab.title || site?.name || 'AI Tab'}
+              </span>
               {tab.adapterName && (
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-[var(--emerald-solid)] shrink-0 shadow-[0_0_6px_rgba(52,211,153,0.6)]"
+                  className="w-[5px] h-[5px] rounded-full bg-[var(--emerald-solid)] shrink-0 opacity-90"
                   title={`Adapter: ${tab.adapterName}`}
                 />
               )}
@@ -134,8 +143,8 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
                     onCloseTab(tab.id);
                   }}
                   aria-label="Close tab"
-                  className={`ml-0.5 p-0.5 rounded-md hover:bg-sc-active text-sc-muted hover:text-sc-text transition-opacity ${
-                    isActive ? 'opacity-65 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
+                  className={`ml-0.5 p-0.5 rounded-[5px] hover:bg-sc-active text-sc-muted hover:text-sc-text transition-opacity ${
+                    isActive ? 'opacity-55 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
                   }`}
                 >
                   <X className="w-3 h-3" />
@@ -150,21 +159,21 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
           onClick={onOpenNewTabModal}
           title={t('studio.topbar.newTab')}
           data-testid="new-tab-btn"
-          className="flex items-center gap-1 h-[28px] px-2 rounded-[8px] text-[12px] font-medium sc-btn-ghost shrink-0"
+          className="sc-no-drag flex items-center gap-1 h-[28px] px-2 rounded-[8px] text-[12px] font-medium sc-btn-ghost shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">{t('studio.topbar.newTab')}</span>
+          <span className="hidden lg:inline">{t('studio.topbar.newTab')}</span>
         </button>
       </div>
 
       {/* Right actions */}
-      <div className="flex items-center gap-1.5 shrink-0 pl-2 border-l border-sc-border">
+      <div className="sc-no-drag flex items-center gap-1.5 shrink-0">
         {activeTab?.loginBlocked && (
           <button
             type="button"
             onClick={onOpenSettings}
             data-testid="login-blocked-badge-btn"
-            className="flex items-center gap-1.5 h-[28px] px-2.5 rounded-lg text-[11px] font-medium bg-sc-amber-soft text-sc-amber border border-sc-amber-border hover:brightness-110 transition-all"
+            className="flex items-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium bg-sc-amber-soft text-sc-amber border border-sc-amber-border hover:brightness-110 transition-all"
           >
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             <span>{t('studio.topbar.loginBlocked')}</span>
@@ -176,7 +185,7 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             type="button"
             onClick={onOpenMigration}
             data-testid="migration-badge-btn"
-            className="flex items-center gap-1 h-[28px] px-2.5 rounded-lg text-[11px] font-medium bg-sc-amber-soft text-sc-amber border border-sc-amber-border hover:brightness-110 transition-all"
+            className="flex items-center gap-1 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium bg-sc-amber-soft text-sc-amber border border-sc-amber-border hover:brightness-110 transition-all"
           >
             <Sparkles className="w-3 h-3" />
             <span>{t('studio.migration.action')}</span>
@@ -184,19 +193,23 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
         )}
 
         {/* Segmented pane toggle cluster (Files / Preview) */}
-        <div className="flex items-center p-[2px] rounded-[9px] bg-sc-inset border border-sc-border">
+        <div className="flex items-center p-[2px] rounded-[8px] bg-sc-inset border border-sc-border">
           <button
             type="button"
             onClick={onToggleFiles}
             data-testid="toggle-files-btn"
             title={`${t('studio.topbar.filesToggle')} (Cmd/Ctrl+E)`}
-            className={`flex items-center gap-1.5 h-[24px] px-2 rounded-[7px] text-[11.5px] font-medium transition-all duration-150 ${
+            className={`flex items-center gap-1.5 h-[24px] px-2 rounded-[6px] text-[11.5px] font-medium transition-all duration-150 ${
               state.config.preferences.editorVisible
-                ? 'bg-sc-elevated text-sc-accent-text shadow-sc-pill border border-sc-border'
-                : 'text-sc-secondary hover:text-sc-text border border-transparent'
+                ? 'bg-sc-elevated text-sc-text shadow-sc-pill border border-sc-border'
+                : 'text-sc-muted hover:text-sc-text border border-transparent'
             }`}
           >
-            <FileCode2 className="w-3.5 h-3.5" />
+            <FileCode2
+              className={`w-3.5 h-3.5 ${
+                state.config.preferences.editorVisible ? 'text-sc-accent-text' : ''
+              }`}
+            />
             <span className="hidden lg:inline">{t('studio.topbar.filesToggle')}</span>
           </button>
 
@@ -205,32 +218,38 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
             onClick={onTogglePreview}
             data-testid="toggle-preview-btn"
             title={t('studio.topbar.previewToggle')}
-            className={`flex items-center gap-1.5 h-[24px] px-2 rounded-[7px] text-[11.5px] font-medium transition-all duration-150 ${
+            className={`flex items-center gap-1.5 h-[24px] px-2 rounded-[6px] text-[11.5px] font-medium transition-all duration-150 ${
               state.config.preferences.previewVisible
-                ? 'bg-sc-elevated text-sc-accent-text shadow-sc-pill border border-sc-border'
-                : 'text-sc-secondary hover:text-sc-text border border-transparent'
+                ? 'bg-sc-elevated text-sc-text shadow-sc-pill border border-sc-border'
+                : 'text-sc-muted hover:text-sc-text border border-transparent'
             }`}
           >
-            <Columns2 className="w-3.5 h-3.5" />
+            <Columns2
+              className={`w-3.5 h-3.5 ${
+                state.config.preferences.previewVisible ? 'text-sc-accent-text' : ''
+              }`}
+            />
             <span className="hidden lg:inline">{t('studio.topbar.previewToggle')}</span>
           </button>
         </div>
+
+        <span className="w-px h-3.5 bg-sc-border shrink-0 mx-0.5" />
 
         <button
           type="button"
           onClick={onToggleSidebar}
           data-testid="toggle-sidebar-btn"
           title={`${t('studio.topbar.sidebarToggle')} (Cmd/Ctrl+B)`}
-          className={`p-1.5 rounded-lg transition-colors ${
+          className={`w-[28px] h-[28px] flex items-center justify-center rounded-[7px] transition-colors ${
             !state.config.preferences.sidebarCollapsed
               ? 'text-sc-text bg-sc-active'
               : 'sc-btn-ghost'
           }`}
         >
           {state.config.preferences.sidebarCollapsed ? (
-            <PanelRightOpen className="w-4 h-4" />
+            <PanelRightOpen className="w-[15px] h-[15px]" />
           ) : (
-            <PanelRightClose className="w-4 h-4" />
+            <PanelRightClose className="w-[15px] h-[15px]" />
           )}
         </button>
 
@@ -239,9 +258,9 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
           onClick={onOpenSettings}
           data-testid="open-settings-btn"
           title={t('studio.topbar.settings')}
-          className="p-1.5 rounded-lg sc-btn-ghost"
+          className="w-[28px] h-[28px] flex items-center justify-center rounded-[7px] sc-btn-ghost"
         >
-          <Settings className="w-4 h-4" />
+          <Settings className="w-[15px] h-[15px]" />
         </button>
       </div>
     </header>

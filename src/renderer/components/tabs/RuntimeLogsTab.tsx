@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Archive,
+  Check,
   Copy,
   Link2,
   PauseOctagon,
@@ -32,6 +33,12 @@ const STREAMS: Array<{ value: LogStreamEntry['stream']; label: string }> = [
   { value: 'mcp-upstreams', label: 'MCP' },
 ];
 
+function classifyLogLine(line: string): string {
+  if (/\b(error|fatal|exception|failed)\b/i.test(line)) return 'text-sc-rose';
+  if (/\b(warn|warning|retry|timeout)\b/i.test(line)) return 'text-sc-amber';
+  return 'text-sc-secondary';
+}
+
 export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateChange }) => {
   const { t } = useI18n();
   const api = getShellApi();
@@ -41,6 +48,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
   const [pairing, setPairing] = useState<RemotePairingResult | null>(null);
   const [externalUrlDraft, setExternalUrlDraft] = useState(state.config.runtime.externalServerUrl);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copiedLogs, setCopiedLogs] = useState(false);
 
   const loadLogs = async (target: LogStreamEntry['stream']) => {
     const lines = await api.readLogs(target, 200);
@@ -55,24 +63,24 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
   const { runtime } = state;
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="space-y-6 text-[12px]">
       {/* 1. Health & Controls */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader
           title={t('studio.runtime.status')}
-          icon={<Server className="w-3.5 h-3.5 text-sc-accent-text" />}
+          icon={<Server className="w-3.5 h-3.5" />}
           action={
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
                 runtime.state === 'ready'
-                  ? 'bg-sc-emerald-soft text-sc-emerald border border-sc-emerald-border'
+                  ? 'bg-sc-emerald-soft text-sc-emerald'
                   : runtime.state === 'circuit-broken'
-                    ? 'bg-sc-rose-soft text-sc-rose border border-sc-rose-border'
-                    : 'bg-sc-amber-soft text-sc-amber border border-sc-amber-border'
+                    ? 'bg-sc-rose-soft text-sc-rose'
+                    : 'bg-sc-amber-soft text-sc-amber'
               }`}
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
+                className={`w-[5px] h-[5px] rounded-full ${
                   runtime.state === 'ready'
                     ? 'bg-[var(--emerald-solid)]'
                     : runtime.state === 'circuit-broken'
@@ -86,12 +94,12 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
         />
 
         <div className="sc-card p-3 space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="p-2 sc-inset space-y-0.5">
-              <div className="text-[10px] text-sc-muted">{t('studio.runtime.server')}</div>
-              <div className="text-[11px] font-medium text-sc-text flex items-center gap-1.5">
+          <div className="grid grid-cols-2 divide-x divide-[var(--border-subtle)]">
+            <div className="pr-3 space-y-0.5">
+              <div className="text-[10.5px] text-sc-muted">{t('studio.runtime.server')}</div>
+              <div className="text-[12px] font-medium text-sc-text flex items-center gap-1.5">
                 <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  className={`w-[6px] h-[6px] rounded-full shrink-0 ${
                     runtime.serverHealthy ? 'bg-[var(--emerald-solid)]' : 'bg-sc-faint'
                   }`}
                 />
@@ -100,17 +108,17 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
                 </span>
               </div>
               {runtime.serverPid && (
-                <div className="text-[10px] font-mono text-sc-muted tabular-nums">
+                <div className="text-[10.5px] font-mono text-sc-muted tabular-nums">
                   PID {runtime.serverPid}
                 </div>
               )}
             </div>
 
-            <div className="p-2 sc-inset space-y-0.5">
-              <div className="text-[10px] text-sc-muted">{t('studio.runtime.runner')}</div>
-              <div className="text-[11px] font-medium text-sc-text flex items-center gap-1.5">
+            <div className="pl-3 space-y-0.5">
+              <div className="text-[10.5px] text-sc-muted">{t('studio.runtime.runner')}</div>
+              <div className="text-[12px] font-medium text-sc-text flex items-center gap-1.5">
                 <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  className={`w-[6px] h-[6px] rounded-full shrink-0 ${
                     runtime.runnerConnected ? 'bg-[var(--emerald-solid)]' : 'bg-sc-faint'
                   }`}
                 />
@@ -121,7 +129,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
                 </span>
               </div>
               {runtime.runnerPid && (
-                <div className="text-[10px] font-mono text-sc-muted tabular-nums">
+                <div className="text-[10.5px] font-mono text-sc-muted tabular-nums">
                   PID {runtime.runnerPid}
                 </div>
               )}
@@ -129,14 +137,14 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
           </div>
 
           <div
-            className="text-[10.5px] font-mono text-sc-muted truncate px-0.5"
+            className="px-2.5 py-1.5 rounded-[7px] bg-sc-inset font-mono text-[11px] text-sc-secondary truncate select-all"
             title={runtime.serverUrl || 'N/A'}
           >
             {runtime.serverUrl || 'N/A'}
           </div>
 
           {runtime.lastError && (
-            <div className="p-2 rounded-[8px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-[10.5px] leading-relaxed">
+            <div className="p-2.5 rounded-[8px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-[11px] leading-relaxed">
               {runtime.lastError}
             </div>
           )}
@@ -145,7 +153,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
             <button
               type="button"
               onClick={async () => onStateChange(await api.restartRuntime())}
-              className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[9px] sc-btn-secondary text-[11px] font-medium"
+              className="h-[30px] flex items-center justify-center gap-1.5 px-2.5 rounded-[8px] sc-btn-secondary text-[11.5px] font-medium"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="truncate">{t('studio.runtime.restartRuntime')}</span>
@@ -155,7 +163,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
               onClick={async () =>
                 onStateChange(await api.setEmergencyPause(!runtime.emergencyPaused))
               }
-              className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[9px] text-[11px] font-medium transition-all ${
+              className={`h-[30px] flex items-center justify-center gap-1.5 px-2.5 rounded-[8px] text-[11.5px] font-medium transition-all ${
                 runtime.emergencyPaused
                   ? 'bg-[var(--rose-solid)] text-white hover:brightness-110'
                   : 'bg-sc-amber-soft text-sc-amber border border-sc-amber-border hover:brightness-110'
@@ -173,7 +181,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
       </section>
 
       {/* 2. Runtime Mode & Remote Runner Pairing */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader title={t('studio.runtime.mode')} />
 
         <div className="sc-card p-3 space-y-2.5">
@@ -202,7 +210,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
                       await api.updateRuntimeConfig({ externalServerUrl: externalUrlDraft }),
                     )
                   }
-                  className="px-3 py-1.5 rounded-[8px] sc-btn-primary text-[11px] font-medium shrink-0"
+                  className="px-3 py-1.5 rounded-[8px] sc-btn-primary text-[11px] font-semibold shrink-0"
                 >
                   {t('studio.runtime.connect')}
                 </button>
@@ -236,7 +244,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
                     setNotice(err instanceof Error ? err.message : String(err));
                   }
                 }}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-[9px] sc-btn-secondary text-[11px] font-medium"
+                className="w-full h-[30px] flex items-center justify-center gap-1.5 px-2.5 rounded-[8px] sc-btn-secondary text-[11.5px] font-medium"
               >
                 <Link2 className="w-3.5 h-3.5 text-sc-muted" />
                 <span className="truncate">{t('studio.runtime.remotePairing')}</span>
@@ -244,7 +252,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
 
               {pairing && (
                 <div className="p-2.5 sc-inset space-y-1.5">
-                  <div className="flex items-center justify-between text-[10.5px] text-sc-emerald">
+                  <div className="flex items-center justify-between text-[11px] text-sc-emerald">
                     <span>Pairing ({pairing.clientId})</span>
                     <button
                       type="button"
@@ -258,7 +266,7 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
                       <span>{t('common.copy')}</span>
                     </button>
                   </div>
-                  <pre className="text-[10px] font-mono text-sc-secondary whitespace-pre-wrap break-all select-text">
+                  <pre className="text-[10.5px] font-mono text-sc-secondary whitespace-pre-wrap break-all select-text">
                     {pairing.command}
                   </pre>
                 </div>
@@ -269,54 +277,101 @@ export const RuntimeLogsTab: React.FC<RuntimeLogsTabProps> = ({ state, onStateCh
       </section>
 
       {/* 3. Rolling Log Viewer + Export Diagnostics */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-1.5">
-          <SegmentedControl
-            value={stream}
-            onChange={setStream}
-            options={STREAMS}
-            size="xs"
-            fullWidth={false}
-          />
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadLogs(stream)}
-              className="p-1.5 rounded-lg sc-btn-ghost"
-              title={t('common.refresh')}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await api.exportDiagnosticsZip();
-                setNotice(
-                  res.ok
-                    ? `Diagnostics exported to ${res.filePath}`
-                    : res.error && res.error !== 'Canceled'
-                      ? res.error
-                      : null,
+      <section className="space-y-2.5">
+        <div className="sc-card overflow-hidden">
+          {/* Stream tabs + actions bar */}
+          <div className="flex items-center justify-between gap-1 px-2 py-1.5 border-b border-sc-border bg-sc-inset">
+            <div className="flex items-center gap-0.5 min-w-0 overflow-x-auto">
+              {STREAMS.map(item => {
+                const active = item.value === stream;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setStream(item.value)}
+                    className={`px-2 py-1 rounded-[6px] text-[11px] font-medium shrink-0 transition-colors ${
+                      active
+                        ? 'bg-sc-elevated text-sc-text shadow-sc-pill border border-sc-border'
+                        : 'text-sc-muted hover:text-sc-text border border-transparent'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
                 );
-              }}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg sc-btn-secondary text-[10.5px] font-medium"
-              title={t('studio.runtime.exportDiag')}
-            >
-              <Archive className="w-3 h-3" />
-              <span>.zip</span>
-            </button>
+              })}
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(logLines.join('\n')).catch(() => {});
+                  setCopiedLogs(true);
+                  setTimeout(() => setCopiedLogs(false), 1600);
+                }}
+                disabled={logLines.length === 0}
+                className="p-1 rounded-[6px] sc-btn-ghost disabled:opacity-35"
+                title={t('common.copy')}
+              >
+                {copiedLogs ? (
+                  <Check className="w-3.5 h-3.5 text-sc-emerald" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void loadLogs(stream)}
+                className="p-1 rounded-[6px] sc-btn-ghost"
+                title={t('common.refresh')}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await api.exportDiagnosticsZip();
+                  setNotice(
+                    res.ok
+                      ? `Diagnostics exported to ${res.filePath}`
+                      : res.error && res.error !== 'Canceled'
+                        ? res.error
+                        : null,
+                  );
+                }}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] sc-btn-ghost text-[10.5px] font-medium"
+                title={t('studio.runtime.exportDiag')}
+              >
+                <Archive className="w-3 h-3" />
+                <span>.zip</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Terminal-grade log viewport */}
+          <div className="p-3 bg-sc-app/60 h-56 overflow-auto font-mono text-[10.5px] leading-[1.6] select-text">
+            {logLines.length > 0 ? (
+              logLines.map((line, idx) => (
+                <div
+                  key={idx}
+                  className={`whitespace-pre-wrap break-all ${classifyLogLine(line)}`}
+                >
+                  {line}
+                </div>
+              ))
+            ) : (
+              <div className="h-full flex items-center justify-center text-sc-muted font-sans text-[11.5px]">
+                {t('studio.runtime.noLogs')}
+              </div>
+            )}
           </div>
         </div>
 
         {notice && (
-          <p className="px-2.5 py-1.5 rounded-lg bg-sc-accent-soft border border-sc-accent-border text-[11px] text-sc-accent-text">
+          <p className="px-3 py-1.5 rounded-[8px] bg-sc-accent-soft border border-sc-accent-border text-[11px] text-sc-accent-text animate-sc-fade-in">
             {notice}
           </p>
         )}
-
-        <pre className="p-3 sc-inset text-[10px] font-mono text-sc-secondary h-52 overflow-auto whitespace-pre-wrap select-text leading-relaxed">
-          {logLines.length > 0 ? logLines.join('\n') : t('studio.runtime.noLogs')}
-        </pre>
       </section>
     </div>
   );

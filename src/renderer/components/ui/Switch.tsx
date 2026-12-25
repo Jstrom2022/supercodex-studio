@@ -3,7 +3,7 @@
 
 import React from 'react';
 
-export type SwitchTone = 'accent' | 'emerald' | 'amber';
+export type SwitchTone = 'accent' | 'emerald' | 'amber' | 'neutral';
 
 interface SwitchProps {
   checked: boolean;
@@ -18,13 +18,14 @@ const TONE_TRACK: Record<SwitchTone, string> = {
   accent: 'bg-[var(--accent)]',
   emerald: 'bg-[var(--emerald-solid)]',
   amber: 'bg-[var(--amber-solid)]',
+  neutral: 'bg-[var(--switch-neutral-on)]',
 };
 
 export const Switch: React.FC<SwitchProps> = ({
   checked,
   onChange,
   tone = 'accent',
-  size = 'md',
+  size = 'sm',
   disabled = false,
   ariaLabel,
 }) => {
@@ -33,9 +34,14 @@ export const Switch: React.FC<SwitchProps> = ({
   const knobSize = isSm ? 'w-[12px] h-[12px]' : 'w-[14px] h-[14px]';
   const knobShift = checked
     ? isSm
-      ? 'translate-x-[13px]'
-      : 'translate-x-[15px]'
+      ? 'translate-x-[14px]'
+      : 'translate-x-[16px]'
     : 'translate-x-[2px]';
+
+  const knobBg =
+    checked && tone === 'neutral'
+      ? 'bg-sc-app dark:bg-[#0f1115]'
+      : 'bg-white';
 
   return (
     <button
@@ -50,10 +56,10 @@ export const Switch: React.FC<SwitchProps> = ({
       }}
       className={`relative inline-flex items-center shrink-0 rounded-full transition-colors duration-200 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] ${trackSize} ${
         checked ? TONE_TRACK[tone] : 'bg-[var(--switch-off)]'
-      } ${disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}
+      } ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <span
-        className={`pointer-events-none inline-block rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.35)] transform transition-transform duration-200 ease-out ${knobSize} ${knobShift}`}
+        className={`pointer-events-none inline-block rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.35)] transform transition-transform duration-200 ease-out ${knobSize} ${knobShift} ${knobBg}`}
       />
     </button>
   );
@@ -98,11 +104,11 @@ export const SwitchRow: React.FC<SwitchRowProps> = ({
       } ${className}`}
     >
       <div className="flex items-start gap-2.5 min-w-0">
-        {icon && <div className="mt-0.5 shrink-0">{icon}</div>}
+        {icon && <div className="mt-[2px] shrink-0">{icon}</div>}
         <div className="min-w-0 space-y-0.5">
-          <div className="text-[12px] font-medium text-sc-text leading-snug">{label}</div>
+          <div className="text-[12px] font-medium text-sc-text leading-[1.35]">{label}</div>
           {description && (
-            <div className="text-[11px] text-sc-muted leading-snug">{description}</div>
+            <div className="text-[11px] text-sc-secondary/80 leading-[1.45]">{description}</div>
           )}
         </div>
       </div>

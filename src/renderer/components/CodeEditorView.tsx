@@ -111,22 +111,28 @@ const baseWorkbenchTheme = EditorView.theme({
 const darkSurfaceOverride = EditorView.theme(
   {
     '&.cm-editor': {
-      backgroundColor: '#111113 !important',
+      backgroundColor: '#0b0c0e !important',
     },
     '.cm-scroller': {
-      backgroundColor: '#111113',
+      backgroundColor: '#0b0c0e',
     },
     '.cm-gutters': {
-      backgroundColor: '#141418 !important',
-      color: '#5c6070',
+      backgroundColor: '#0e1014 !important',
+      color: '#525766',
       borderRight: '1px solid rgba(255, 255, 255, 0.068) !important',
     },
     '.cm-activeLineGutter': {
-      backgroundColor: 'rgba(255, 255, 255, 0.055) !important',
-      color: '#d4d6e0',
+      backgroundColor: 'rgba(255, 255, 255, 0.045) !important',
+      color: '#d4d8e2',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(255, 255, 255, 0.032) !important',
+      backgroundColor: 'rgba(255, 255, 255, 0.026) !important',
+    },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': {
+      backgroundColor: 'rgba(110, 142, 251, 0.22) !important',
+    },
+    '.cm-cursor': {
+      borderLeftColor: '#f0f1f4 !important',
     },
   },
   { dark: true },
@@ -136,19 +142,22 @@ const lightSurfaceOverride = EditorView.theme(
   {
     '&': {
       backgroundColor: '#ffffff',
-      color: '#14151a',
+      color: '#111318',
     },
     '.cm-gutters': {
-      backgroundColor: '#f7f8fb',
-      color: '#8c92a4',
+      backgroundColor: '#f8f9fb',
+      color: '#8f96a8',
       borderRight: '1px solid rgba(15, 23, 42, 0.075)',
     },
     '.cm-activeLineGutter': {
       backgroundColor: 'rgba(15, 23, 42, 0.045)',
-      color: '#14151a',
+      color: '#111318',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(15, 23, 42, 0.03)',
+      backgroundColor: 'rgba(15, 23, 42, 0.028)',
+    },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': {
+      backgroundColor: 'rgba(59, 102, 245, 0.16) !important',
     },
   },
   { dark: false },

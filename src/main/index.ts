@@ -340,6 +340,7 @@ async function bootstrapApplication(): Promise<void> {
     return {
       appVersion: app.getVersion(),
       osVersion: currentOsVersion,
+      windowFullScreen: workspaceWindow?.isFullScreen() ?? false,
       config: cfg,
       runtime: runtimeSupervisor.getStatus(),
       tabs: chatTabs.getTabsDto(),
@@ -505,6 +506,7 @@ async function bootstrapApplication(): Promise<void> {
     rendererUrl,
     rendererHtmlPath,
     ipcRouter,
+    initialTheme: initialConfig.preferences.theme,
     iconPath,
     initialLayout: {
       sidebarCollapsed: initialConfig.preferences.sidebarCollapsed,
@@ -515,6 +517,7 @@ async function bootstrapApplication(): Promise<void> {
       editorRatio: initialConfig.preferences.editorRatio,
       editorMaximized: initialConfig.preferences.editorMaximized,
     },
+    onFullScreenChange: () => scheduleBroadcast(),
     onCloseAttempt: event => {
       const closeToTray = configStore.get().preferences.closeToTray;
       if (!isQuitting && closeToTray && tray && process.env.SUPERCODEX_DISABLE_TRAY !== '1') {
@@ -718,6 +721,9 @@ async function bootstrapApplication(): Promise<void> {
           draft.preferences.editorVisible = false;
         }
       });
+      if (patch.theme !== undefined) {
+        workspaceWindow?.applyTheme(updated.preferences.theme);
+      }
       if (patch.autoLaunch !== undefined) {
         applyAutoLaunchSetting(updated.preferences.autoLaunch);
       }

@@ -43,39 +43,39 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   const statusDotColor =
     runtime.state === 'ready'
-      ? 'bg-[var(--emerald-solid)] shadow-[0_0_6px_rgba(52,211,153,0.55)]'
+      ? 'bg-[var(--emerald-solid)]'
       : runtime.state === 'circuit-broken'
         ? 'bg-[var(--rose-solid)]'
         : 'bg-[var(--amber-solid)] animate-pulse';
 
   return (
     <footer
-      className="h-[26px] w-full flex items-center justify-between px-2.5 bg-sc-surface border-t border-sc-border text-[11px] text-sc-muted tabular-nums shrink-0"
+      className="h-[26px] w-full flex items-center justify-between px-3 bg-sc-surface border-t border-sc-border text-[11px] text-sc-muted tabular-nums shrink-0 select-none"
       data-testid="status-bar"
     >
-      <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center gap-1 min-w-0">
         <button
           type="button"
           onClick={() => onJumpToTab('logs')}
           data-testid="status-runtime-pill"
-          className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-sc-active hover:text-sc-text transition-colors"
+          className="h-[20px] flex items-center gap-1.5 px-1.5 rounded-[5px] hover:bg-sc-active hover:text-sc-text transition-colors"
         >
-          <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${statusDotColor}`} />
+          <span className={`w-[6px] h-[6px] rounded-full shrink-0 ${statusDotColor}`} />
           <span className="font-medium text-sc-secondary">
             WebCodex: {runtime.state}
-            {runtime.serverPort ? ` (:${runtime.serverPort})` : ''}
+            {runtime.serverPort ? ` · :${runtime.serverPort}` : ''}
           </span>
         </button>
 
-        <span className="w-px h-3 bg-sc-border shrink-0" />
+        <span className="text-sc-faint px-0.5">·</span>
 
         <button
           type="button"
           onClick={() => onJumpToTab('tools')}
           data-testid="status-tools-pill"
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-sc-active hover:text-sc-text transition-colors"
+          className="h-[20px] flex items-center gap-1 px-1.5 rounded-[5px] hover:bg-sc-active hover:text-sc-text transition-colors"
         >
-          <Wrench className="w-3 h-3 opacity-70" />
+          <Wrench className="w-3 h-3 opacity-65 shrink-0" />
           <span>
             {enabledToolsCount}/{tools.length} tools · {connectedUpstreams}/{upstreams.length} upstreams
           </span>
@@ -83,13 +83,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
         {activeProject && (
           <>
-            <span className="w-px h-3 bg-sc-border shrink-0" />
+            <span className="text-sc-faint px-0.5">·</span>
             <button
               type="button"
               onClick={() => onJumpToTab('workspace')}
               data-testid="status-active-project-pill"
               title={activeProject.path}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-sc-text hover:bg-sc-active transition-colors max-w-[230px]"
+              className="h-[20px] flex items-center gap-1.5 px-1.5 rounded-[5px] text-sc-text hover:bg-sc-active transition-colors max-w-[240px]"
             >
               <FolderGit2 className="w-3 h-3 text-sc-accent-text shrink-0" />
               <span className="truncate font-medium">
@@ -100,7 +100,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
 
         {inFlightToolCalls > 0 && (
-          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sc-accent-soft text-sc-accent-text">
+          <span className="h-[20px] flex items-center gap-1 px-1.5 ml-1 rounded-[5px] bg-sc-accent-soft text-sc-accent-text">
             <Activity className="w-3 h-3 animate-spin" />
             <span>{inFlightToolCalls} running</span>
           </span>
@@ -110,7 +110,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <button
             type="button"
             onClick={() => onJumpToTab('jobs')}
-            className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors ${
+            className={`h-[20px] flex items-center gap-1 px-1.5 ml-1 rounded-[5px] transition-colors ${
               hasHighLoadJob
                 ? 'bg-sc-amber-soft text-sc-amber border border-sc-amber-border'
                 : 'bg-sc-accent-soft text-sc-accent-text'
@@ -122,13 +122,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {runtime.emergencyPaused && (
           <button
             type="button"
             onClick={onClearEmergencyPause}
             data-testid="emergency-pause-banner"
-            className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--rose-solid)] text-white font-semibold hover:brightness-110 transition-all"
+            className="h-[20px] flex items-center gap-1 px-2 mr-1 rounded-[5px] bg-[var(--rose-solid)] text-white font-semibold hover:brightness-110 transition-all"
           >
             <PauseOctagon className="w-3 h-3" />
             <span>{t('studio.runtime.emergencyPause')} (Click to Resume)</span>
@@ -144,7 +144,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               ? `${museGateway.localBaseUrl}${museGateway.lanBaseUrls.length > 0 ? ` | LAN: ${museGateway.lanBaseUrls.join(', ')}` : ''}`
               : t('studio.muse.title')
           }
-          className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md transition-colors ${
+          className={`h-[20px] flex items-center gap-1.5 px-1.5 rounded-[5px] transition-colors ${
             museGateway.running
               ? 'hover:bg-sc-active text-sc-secondary hover:text-sc-text'
               : museGateway.lastError
@@ -153,15 +153,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           }`}
         >
           <span
-            className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+            className={`w-[5px] h-[5px] rounded-full shrink-0 ${
               museGateway.running
-                ? 'bg-[var(--emerald-solid)] shadow-[0_0_5px_rgba(52,211,153,0.55)]'
+                ? 'bg-[var(--emerald-solid)]'
                 : museGateway.lastError
                   ? 'bg-[var(--rose-solid)]'
                   : 'bg-sc-faint'
             }`}
           />
-          <Sparkles className="w-3 h-3 opacity-75 shrink-0" />
+          <Sparkles className="w-3 h-3 opacity-70 shrink-0" />
           <span>
             {museGateway.running && museGateway.port
               ? t('studio.muse.statusBarOn', { port: museGateway.port })
@@ -178,19 +178,19 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           )}
         </button>
 
-        <span className="w-px h-3 bg-sc-border shrink-0" />
+        <span className="text-sc-faint px-0.5">·</span>
 
         <button
           type="button"
           onClick={() => onJumpToTab('jobs')}
-          className="flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-sc-active hover:text-sc-emerald transition-colors"
+          className="h-[20px] flex items-center gap-1 px-1.5 rounded-[5px] hover:bg-sc-active hover:text-sc-text transition-colors"
         >
-          <Zap className="w-3 h-3 text-sc-emerald" />
+          <Zap className="w-3 h-3 text-sc-emerald shrink-0" />
           <span>
-            RTK:{' '}
+            RTK{' '}
             {runtime.rtkAvailable
               ? rtkStats.totalCommands > 0
-                ? `${rtkStats.avgSavingsPct.toFixed(1)}% saved (${rtkStats.totalSavedTokens.toLocaleString()} tok)`
+                ? `${rtkStats.avgSavingsPct.toFixed(1)}% (${rtkStats.totalSavedTokens.toLocaleString()} tok)`
                 : runtime.rtkVersion || 'Ready'
               : 'Unavailable'}
           </span>
@@ -206,14 +206,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 ? 'Waiting for active tools/jobs to finish before installing update'
                 : `Restart to install v${updateReadyVersion}`
             }
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sc-emerald-soft text-sc-emerald border border-sc-emerald-border hover:brightness-110 disabled:opacity-40"
+            className="h-[20px] flex items-center gap-1 px-1.5 ml-1 rounded-[5px] bg-sc-emerald-soft text-sc-emerald border border-sc-emerald-border hover:brightness-110 disabled:opacity-40"
           >
             <ArrowUpCircle className="w-3 h-3" />
             <span>v{updateReadyVersion}</span>
           </button>
         )}
 
-        <span className="text-sc-faint font-mono text-[10.5px] pl-1">v{state.appVersion}</span>
+        <span className="text-sc-faint font-mono text-[10.5px] pl-1.5">v{state.appVersion}</span>
       </div>
     </footer>
   );

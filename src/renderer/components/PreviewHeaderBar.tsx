@@ -32,25 +32,24 @@ export const PreviewHeaderBar: React.FC<PreviewHeaderBarProps> = ({ state, onSta
 
   return (
     <div
-      className="h-[36px] flex items-center gap-2 px-2.5 bg-sc-surface border-b border-sc-border text-xs shrink-0"
+      className="h-[36px] flex items-center gap-2 px-2.5 bg-sc-surface border-b border-sc-border text-[12px] shrink-0 select-none"
       data-testid="preview-header-bar"
     >
-      <Globe className="w-3.5 h-3.5 text-sc-accent-text shrink-0" />
-
       {/* Preview tab pills */}
-      <div className="flex items-center gap-1 overflow-x-auto max-w-[40%] shrink-0">
+      <div className="flex items-center gap-1 overflow-x-auto max-w-[42%] shrink-0">
         {state.previewTabs.map(tab => {
           const active = tab.previewTabId === state.activePreviewTabId;
           return (
             <div
               key={tab.previewTabId}
               onClick={async () => onStateChange(await api.activatePreviewTab(tab.previewTabId))}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-[7px] text-[11px] cursor-pointer shrink-0 transition-all ${
+              className={`group flex items-center gap-1 h-[24px] px-2 rounded-[6px] text-[11px] cursor-pointer shrink-0 transition-all ${
                 active
-                  ? 'bg-sc-elevated text-sc-accent-text border border-sc-border-default shadow-sc-pill'
-                  : 'text-sc-secondary hover:bg-sc-active hover:text-sc-text border border-transparent'
+                  ? 'bg-sc-elevated text-sc-text border border-sc-border-default shadow-sc-pill font-medium'
+                  : 'text-sc-muted hover:bg-sc-active hover:text-sc-text border border-transparent'
               }`}
             >
+              <Globe className={`w-3 h-3 shrink-0 ${active ? 'text-sc-accent-text' : 'opacity-65'}`} />
               <span className="font-mono">#{tab.previewTabId}</span>
               <button
                 type="button"
@@ -58,7 +57,7 @@ export const PreviewHeaderBar: React.FC<PreviewHeaderBarProps> = ({ state, onSta
                   e.stopPropagation();
                   onStateChange(await api.closePreviewTab(tab.previewTabId));
                 }}
-                className="text-sc-muted hover:text-sc-rose transition-colors"
+                className="text-sc-muted hover:text-sc-rose transition-colors ml-0.5"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -73,26 +72,29 @@ export const PreviewHeaderBar: React.FC<PreviewHeaderBarProps> = ({ state, onSta
             )
           }
           title="New preview tab"
-          className="p-1 rounded-md sc-btn-ghost"
+          className="w-[24px] h-[24px] flex items-center justify-center rounded-[6px] sc-btn-ghost"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* URL bar */}
+      {/* Unified sleek address bar */}
       <form onSubmit={e => void handleSubmit(e)} className="flex-1 flex items-center gap-1.5 min-w-0">
-        <input
-          value={urlInput}
-          onChange={e => setUrlInput(e.target.value)}
-          placeholder="http://127.0.0.1:3000"
-          className="flex-1 min-w-0 px-2.5 py-0.5 font-mono text-[11px] sc-input"
-        />
-        <button
-          type="submit"
-          className="flex items-center justify-center px-2.5 py-0.5 h-[24px] rounded-[7px] sc-btn-primary text-[11px] font-medium shrink-0"
-        >
-          <ArrowRight className="w-3 h-3" />
-        </button>
+        <div className="relative flex-1 min-w-0 flex items-center">
+          <input
+            value={urlInput}
+            onChange={e => setUrlInput(e.target.value)}
+            placeholder="http://127.0.0.1:3000"
+            className="w-full h-[26px] pl-2.5 pr-8 font-mono text-[11px] rounded-[7px] sc-input"
+          />
+          <button
+            type="submit"
+            title="Navigate"
+            className="absolute right-1 w-[20px] h-[20px] flex items-center justify-center rounded-[5px] sc-btn-ghost text-sc-muted hover:text-sc-text"
+          >
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
       </form>
     </div>
   );

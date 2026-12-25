@@ -13,9 +13,9 @@ import {
   FileText,
   KeyRound,
   RotateCcw,
-  Settings,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -26,15 +26,73 @@ import {
   type ShellStateSnapshot,
 } from '@shared';
 import { getShellApi } from '../shell-api';
+import { BrandMark } from './BrandMark';
 import { MuseGatewaySettingsSection } from './MuseGatewaySettingsSection';
-import { SectionHeader, SegmentedControl, SwitchRow } from './ui';
+import { ModalShell, SegmentedControl, SwitchRow } from './ui';
+
+export type SettingsNavId = 'appearance' | 'runtime' | 'login' | 'muse' | 'about';
 
 interface SettingsModalProps {
   state: ShellStateSnapshot;
   onStateChange: (next: ShellStateSnapshot) => void;
   onClose: () => void;
-  initialSection?: 'muse';
+  initialSection?: SettingsNavId;
 }
+
+const ThemePreviewThumbnail: React.FC<{ variant: 'dark' | 'light' | 'system' }> = ({ variant }) => {
+  if (variant === 'system') {
+    return (
+      <div className="w-full h-[54px] rounded-[7px] overflow-hidden border border-sc-border flex">
+        <div className="w-1/2 h-full bg-[#111216] p-1.5 flex flex-col gap-1">
+          <div className="flex items-center gap-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-white/25" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/15" />
+          </div>
+          <div className="flex-1 rounded-[3px] bg-[#0b0c0e] border border-white/10" />
+        </div>
+        <div className="w-1/2 h-full bg-[#f8f9fb] p-1.5 flex flex-col gap-1 border-l border-sc-border">
+          <div className="flex items-center justify-end gap-0.5">
+            <span className="w-3 h-1.5 rounded-full bg-slate-900/15" />
+          </div>
+          <div className="flex-1 rounded-[3px] bg-white border border-slate-900/10" />
+        </div>
+      </div>
+    );
+  }
+
+  const dark = variant === 'dark';
+  return (
+    <div
+      className={`w-full h-[54px] rounded-[7px] overflow-hidden border p-1.5 flex flex-col gap-1 ${
+        dark ? 'bg-[#111216] border-white/10' : 'bg-[#f8f9fb] border-slate-900/10'
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1">
+          <span className={`w-1.5 h-1.5 rounded-full ${dark ? 'bg-white/25' : 'bg-slate-900/20'}`} />
+          <span className={`w-1.5 h-1.5 rounded-full ${dark ? 'bg-white/15' : 'bg-slate-900/15'}`} />
+          <span className={`w-6 h-1.5 rounded-full ml-1 ${dark ? 'bg-white/20' : 'bg-slate-900/15'}`} />
+        </div>
+        <span className={`w-4 h-1.5 rounded-full ${dark ? 'bg-[#6e8efb]/60' : 'bg-[#3b66f5]/50'}`} />
+      </div>
+      <div className="flex-1 flex gap-1">
+        <div
+          className={`flex-1 rounded-[3px] border ${
+            dark ? 'bg-[#0b0c0e] border-white/10' : 'bg-white border-slate-900/10'
+          }`}
+        />
+        <div
+          className={`w-1/3 rounded-[3px] border p-1 space-y-1 ${
+            dark ? 'bg-[#171920] border-white/10' : 'bg-[#f2f3f6] border-slate-900/10'
+          }`}
+        >
+          <div className={`h-1 w-3/4 rounded-full ${dark ? 'bg-white/25' : 'bg-slate-900/20'}`} />
+          <div className={`h-1 w-1/2 rounded-full ${dark ? 'bg-white/15' : 'bg-slate-900/15'}`} />
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   state,
@@ -45,6 +103,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { t } = useI18n();
   const api = getShellApi();
 
+  const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) ?? state.tabs[0];
+  const hasBlockedLogin = Boolean(activeTab?.loginBlocked);
+
+  const [activeNav, setActiveNav] = useState<SettingsNavId>(
+    initialSection ?? (hasBlockedLogin ? 'login' : 'appearance'),
+  );
   const [cookieStatus, setCookieStatus] = useState<{ ok: boolean | null; message: string } | null>(null);
   const [cacheStatus, setCacheStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [busyAction, setBusyAction] = useState<
@@ -63,12 +127,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+    if (initialSection) {
+      setActiveNav(initialSection);
+    }
+  }, [initialSection]);
 
   useEffect(() => {
     return () => {
@@ -77,14 +139,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (initialSection === 'muse') {
-      requestAnimationFrame(() => {
-        document.getElementById('settings-muse-gateway')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
-  }, [initialSection]);
 
   const { preferences, runtime } = state.config;
   const { cookieSyncStatus } = state;
@@ -104,8 +158,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     (macGuideBrowser === 'chrome'
       ? '~/Library/Application Support/Google/Chrome'
       : '~/Library/Application Support/Microsoft Edge');
-  const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) ?? state.tabs[0];
-  const hasBlockedLogin = Boolean(activeTab?.loginBlocked);
+
+  const navItems: Array<{
+    id: SettingsNavId;
+    label: string;
+    icon: React.ReactNode;
+    dot?: 'emerald' | 'amber';
+  }> = [
+    {
+      id: 'appearance',
+      label: t('studio.settings.navAppearance'),
+      icon: <Sliders className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'runtime',
+      label: t('studio.settings.navRuntime'),
+      icon: <Cpu className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'login',
+      label: t('studio.settings.navLogin'),
+      icon: <Cookie className="w-3.5 h-3.5" />,
+      dot: hasBlockedLogin ? 'amber' : undefined,
+    },
+    {
+      id: 'muse',
+      label: t('studio.settings.navMuse'),
+      icon: <Sparkles className="w-3.5 h-3.5" />,
+      dot: state.museGateway.running ? 'emerald' : undefined,
+    },
+    {
+      id: 'about',
+      label: t('studio.settings.navAbout'),
+      icon: <FileText className="w-3.5 h-3.5" />,
+    },
+  ];
+
+  const activeNavTitle = navItems.find(item => item.id === activeNav)?.label ?? t('studio.topbar.settings');
 
   const cookieSyncSummary = (() => {
     if (!preferences.cookieSyncEnabled) return null;
@@ -337,404 +426,347 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] backdrop-blur-md p-4"
-      onClick={onClose}
+    <ModalShell
+      onClose={onClose}
+      maxWidthClass="max-w-[840px]"
+      className="h-[640px] max-h-[86vh] flex"
+      testId="settings-modal"
     >
-      <div
-        className="w-full max-w-2xl sc-modal overflow-hidden flex flex-col max-h-[86vh]"
-        data-testid="settings-modal"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-sc-border shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-sc-accent-soft border border-sc-accent-border flex items-center justify-center text-sc-accent-text">
-              <Settings className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <h2 className="text-[13.5px] font-semibold text-sc-text leading-tight">
+      {/* Left Master Navigation Sidebar */}
+      <aside className="w-[196px] shrink-0 bg-sc-surface border-r border-sc-border flex flex-col justify-between p-3 select-none">
+        <div className="space-y-4">
+          {/* Compact header */}
+          <div className="flex items-center gap-2.5 px-2 pt-1">
+            <BrandMark className="w-6 h-6 rounded-[6px] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-sc-text leading-tight truncate">
                 {t('studio.topbar.settings')}
-              </h2>
-              <p className="text-[10.5px] text-sc-muted font-mono">SuperCodex Studio v{state.appVersion}</p>
+              </div>
+              <div className="text-[10.5px] font-mono text-sc-muted leading-tight mt-0.5">
+                v{state.appVersion}
+              </div>
             </div>
           </div>
+
+          {/* Nav items */}
+          <nav className="space-y-0.5">
+            {navItems.map(item => {
+              const selected = item.id === activeNav;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveNav(item.id)}
+                  data-testid={`settings-nav-${item.id}`}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[8px] text-[12px] transition-colors ${
+                    selected
+                      ? 'bg-sc-active text-sc-text font-medium'
+                      : 'text-sc-secondary hover:bg-sc-card-hover hover:text-sc-text'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className={selected ? 'text-sc-text' : 'text-sc-muted'}>{item.icon}</span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.dot && (
+                    <span
+                      className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+                        item.dot === 'emerald'
+                          ? 'bg-[var(--emerald-solid)]'
+                          : 'bg-[var(--amber-solid)]'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="px-2 pb-1 text-[10.5px] text-sc-faint font-mono">
+          SuperCodex Studio
+        </div>
+      </aside>
+
+      {/* Right Detail Content Pane */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Pane Header */}
+        <div className="h-[52px] flex items-center justify-between px-6 border-b border-sc-border shrink-0">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-sc-text">
+            {activeNavTitle}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg sc-btn-ghost"
+            className="w-7 h-7 flex items-center justify-center rounded-[7px] sc-btn-ghost"
             aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 space-y-6 overflow-y-auto text-xs text-sc-text">
-          {/* 1. Appearance & General */}
-          <section className="space-y-3">
-            <SectionHeader
-              title={t('studio.settings.appearance')}
-              icon={<Sliders className="w-3.5 h-3.5" />}
-            />
-
-            <div className="sc-card p-3.5 space-y-3.5">
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-sc-secondary">
+        {/* Scrollable Pane Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 text-[12px] text-sc-text">
+          {/* TAB 1: Appearance & General */}
+          {activeNav === 'appearance' && (
+            <div className="space-y-6">
+              {/* Visual Theme Selector Cards */}
+              <section className="space-y-2.5">
+                <div className="text-[12px] font-medium text-sc-text">
                   {t('studio.settings.theme')}
-                </span>
-                <SegmentedControl
-                  value={preferences.theme}
-                  onChange={async theme =>
-                    onStateChange(await api.updatePreferences({ theme }))
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      {
+                        value: 'dark' as const,
+                        label: t('studio.settings.themeDark'),
+                        desc: t('studio.settings.themeDarkDesc'),
+                      },
+                      {
+                        value: 'light' as const,
+                        label: t('studio.settings.themeLight'),
+                        desc: t('studio.settings.themeLightDesc'),
+                      },
+                      {
+                        value: 'system' as const,
+                        label: t('studio.settings.themeSystem'),
+                        desc: t('studio.settings.themeSystemDesc'),
+                      },
+                    ] as const
+                  ).map(option => {
+                    const selected = preferences.theme === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={async () =>
+                          onStateChange(await api.updatePreferences({ theme: option.value }))
+                        }
+                        className={`p-2.5 rounded-[10px] border text-left space-y-2 transition-all ${
+                          selected
+                            ? 'bg-sc-active/60 border-[var(--accent)] ring-1 ring-[var(--accent-ring)]'
+                            : 'sc-card hover:bg-sc-card-hover hover:border-sc-border-default'
+                        }`}
+                      >
+                        <ThemePreviewThumbnail variant={option.value} />
+                        <div className="flex items-center justify-between gap-1 px-0.5">
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-medium text-sc-text truncate">
+                              {option.label}
+                            </div>
+                            <div className="text-[10.5px] text-sc-muted truncate">{option.desc}</div>
+                          </div>
+                          {selected && (
+                            <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Language Row (appropriately sized control, never stretched 600px) */}
+              <section className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
+                <div className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium text-sc-text">
+                      {t('studio.settings.language')}
+                    </div>
+                    <div className="text-[11px] text-sc-muted mt-0.5">{t('language.hint')}</div>
+                  </div>
+                  <div className="w-[240px] shrink-0">
+                    <SegmentedControl
+                      size="xs"
+                      value={preferences.language}
+                      onChange={async language =>
+                        onStateChange(
+                          await api.updatePreferences({ language: language as LanguagePreference }),
+                        )
+                      }
+                      options={[
+                        { value: 'auto', label: t('language.auto') },
+                        { value: 'zh-CN', label: t('language.zhCN') },
+                        { value: 'en', label: t('language.en') },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <SwitchRow
+                  label={t('studio.settings.closeToTray')}
+                  checked={preferences.closeToTray}
+                  onChange={async checked =>
+                    onStateChange(await api.updatePreferences({ closeToTray: checked }))
                   }
-                  options={[
-                    { value: 'dark', label: t('studio.settings.themeDark') },
-                    { value: 'light', label: t('studio.settings.themeLight') },
-                    { value: 'system', label: t('studio.settings.themeSystem') },
-                  ]}
+                  className="px-4 py-3"
                 />
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-sc-secondary">
-                  {t('studio.settings.language')}
-                </span>
-                <SegmentedControl
-                  value={preferences.language}
-                  onChange={async language =>
-                    onStateChange(
-                      await api.updatePreferences({ language: language as LanguagePreference }),
-                    )
+                <SwitchRow
+                  label={t('studio.settings.autoLaunch')}
+                  checked={preferences.autoLaunch}
+                  onChange={async checked =>
+                    onStateChange(await api.updatePreferences({ autoLaunch: checked }))
                   }
-                  options={[
-                    { value: 'auto', label: t('language.auto') },
-                    { value: 'zh-CN', label: t('language.zhCN') },
-                    { value: 'en', label: t('language.en') },
-                  ]}
+                  className="px-4 py-3"
                 />
-              </div>
+              </section>
             </div>
+          )}
 
-            <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
-              <SwitchRow
-                label={t('studio.settings.closeToTray')}
-                checked={preferences.closeToTray}
-                onChange={async checked =>
-                  onStateChange(await api.updatePreferences({ closeToTray: checked }))
-                }
-              />
-              <SwitchRow
-                label={t('studio.settings.autoLaunch')}
-                checked={preferences.autoLaunch}
-                onChange={async checked =>
-                  onStateChange(await api.updatePreferences({ autoLaunch: checked }))
-                }
-              />
-            </div>
-          </section>
+          {/* TAB 2: Runtime & Cache */}
+          {activeNav === 'runtime' && (
+            <div className="space-y-5">
+              <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
+                <SwitchRow
+                  label={t('studio.settings.preferBundledRtk')}
+                  checked={runtime.preferBundledRtk}
+                  tone="emerald"
+                  onChange={async checked =>
+                    onStateChange(await api.updateRuntimeConfig({ preferBundledRtk: checked }))
+                  }
+                  className="px-4 py-3"
+                />
 
-          {/* 2. Runtime & Binaries */}
-          <section className="space-y-2.5">
-            <SectionHeader
-              title={t('studio.settings.runtimeTitle')}
-              icon={<Cpu className="w-3.5 h-3.5" />}
-            />
-
-            <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
-              <SwitchRow
-                label={t('studio.settings.preferBundledRtk')}
-                checked={runtime.preferBundledRtk}
-                tone="emerald"
-                onChange={async checked =>
-                  onStateChange(await api.updateRuntimeConfig({ preferBundledRtk: checked }))
-                }
-              />
-
-              <div className="p-3 space-y-2">
-                <span className="block text-[11px] text-sc-secondary">
-                  {t('studio.settings.customBinDir')}
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    value={customBinDir}
-                    onChange={e => setCustomBinDir(e.target.value)}
-                    placeholder={t('studio.settings.customBinPlaceholder')}
-                    className="flex-1 px-2.5 py-1.5 font-mono text-[11px] sc-input"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () =>
-                      onStateChange(await api.updateRuntimeConfig({ customBinDir: customBinDir.trim() }))
-                    }
-                    className="px-3.5 py-1.5 rounded-[8px] sc-btn-secondary text-[11.5px] font-medium shrink-0"
-                  >
-                    {t('studio.settings.apply')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="space-y-0.5 min-w-0">
-                    <span className="block text-[11.5px] font-medium text-sc-text">
-                      {t('studio.settings.webCacheLabel')}
-                    </span>
-                    <span className="block text-[11px] text-sc-muted leading-snug">
-                      {t('studio.settings.webCacheHint')}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleClearWebCache()}
-                    data-testid="clear-web-cache-btn"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[11.5px] font-medium shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>
-                      {busyAction === 'clear-cache'
-                        ? t('studio.settings.clearingWebCache')
-                        : t('studio.settings.clearWebCache')}
-                    </span>
-                  </button>
-                </div>
-                {cacheStatus && (
-                  <div
-                    className={`p-2 rounded-[8px] border text-[11px] leading-snug ${
-                      cacheStatus.ok
-                        ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
-                        : 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
-                    }`}
-                  >
-                    {cacheStatus.message}
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* 3. AI Login Session Helper */}
-          <section className="space-y-2.5" data-testid="login-session-helper">
-            <SectionHeader
-              title={t('studio.settings.loginHelperTitle')}
-              icon={<Cookie className="w-3.5 h-3.5 text-sc-amber" />}
-            />
-
-            <div
-              className={`sc-card overflow-hidden divide-y divide-[var(--border-subtle)] ${
-                hasBlockedLogin ? 'border-sc-amber-border bg-sc-amber-soft' : ''
-              }`}
-            >
-              <div className="p-3.5 space-y-3">
-                <p className="text-sc-secondary text-[11.5px] leading-relaxed">
-                  {t('studio.settings.loginHelperDesc')}
-                </p>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleOpenExternalLogin()}
-                    data-testid="open-external-login-btn"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-primary disabled:opacity-50 text-[11.5px] font-medium"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{t('studio.settings.openSystemBrowser')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleImportCookies('chrome')}
-                    data-testid="import-chrome-cookies-btn"
-                    className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
-                  >
-                    {busyAction === 'chrome'
-                      ? t('studio.settings.importingBrowser', { browser: 'Chrome' })
-                      : t('studio.settings.importFromChrome')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleImportCookies('edge')}
-                    data-testid="import-edge-cookies-btn"
-                    className="px-3 py-1.5 rounded-[9px] sc-btn-secondary disabled:opacity-50 text-[11.5px]"
-                  >
-                    {busyAction === 'edge'
-                      ? t('studio.settings.importingBrowser', { browser: 'Edge' })
-                      : t('studio.settings.importFromEdge')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null}
-                    onClick={() => void handleClearAuthCookies()}
-                    data-testid="clear-auth-cookies-btn"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] sc-btn-ghost disabled:opacity-50 text-[11.5px]"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>
-                      {busyAction === 'clear-auth'
-                        ? t('studio.settings.clearingAuthCache')
-                        : t('studio.settings.clearAuthCache')}
-                    </span>
-                  </button>
-                </div>
-
-                {cookieStatus && (
-                  <div
-                    className={`p-2.5 rounded-[9px] border text-[11px] leading-relaxed ${
-                      cookieStatus.ok === true
-                        ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
-                        : cookieStatus.ok === false
-                          ? 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
-                          : 'bg-sc-accent-soft border-sc-accent-border text-sc-accent-text'
-                    }`}
-                  >
-                    {cookieStatus.message}
-                  </div>
-                )}
-
-                {isMac && (
-                  <div
-                    className={`rounded-[9px] border overflow-hidden ${
-                      macGuideFocusStep
-                        ? 'border-sc-amber-border bg-sc-amber-soft'
-                        : 'border-sc-border sc-inset'
-                    }`}
-                    data-testid="mac-permission-guide"
-                  >
+                <div className="px-4 py-3.5 space-y-2">
+                  <span className="block text-[12px] font-medium text-sc-text">
+                    {t('studio.settings.customBinDir')}
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      value={customBinDir}
+                      onChange={e => setCustomBinDir(e.target.value)}
+                      placeholder={t('studio.settings.customBinPlaceholder')}
+                      className="flex-1 h-[32px] px-3 font-mono text-[11.5px] sc-input"
+                    />
                     <button
                       type="button"
-                      onClick={() => setMacGuideOpen(open => !open)}
-                      data-testid="mac-permission-guide-toggle"
-                      className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-card-hover)] transition-colors"
+                      onClick={async () =>
+                        onStateChange(await api.updateRuntimeConfig({ customBinDir: customBinDir.trim() }))
+                      }
+                      className="h-[32px] px-3.5 rounded-[8px] sc-btn-secondary text-[12px] font-medium shrink-0"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ShieldCheck
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            macGuideFocusStep ? 'text-sc-amber' : 'text-sc-accent-text'
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[11.5px] font-medium text-sc-text">
-                              {t('studio.settings.macPermGuideTitle')}
-                            </span>
-                            {macOsVersion && (
-                              <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-sc-accent-soft border border-sc-accent-border text-sc-accent-text leading-none">
-                                macOS {macOsVersion}
-                              </span>
-                            )}
-                          </div>
-                          <span className="block text-[10.5px] text-sc-muted truncate">
-                            {t('studio.settings.macPermGuideSubtitle', { browser: macGuideBrowserShort })}
-                          </span>
-                        </div>
-                      </div>
-                      {macGuideOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-sc-muted shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-sc-muted shrink-0" />
-                      )}
+                      {t('studio.settings.apply')}
                     </button>
-
-                    {macGuideOpen && (
-                      <div className="px-3 pb-3 pt-1.5 space-y-2.5 border-t border-[var(--border-subtle)] text-[11px] leading-relaxed">
-                        {/* Step 1: App Data / Protected Folders / Full Disk Access */}
-                        <div
-                          className={`p-2.5 rounded-[8px] border space-y-1.5 ${
-                            macGuideFocusStep === 'app-data'
-                              ? 'bg-sc-amber-soft border-sc-amber-border'
-                              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
-                          }`}
-                        >
-                          <div className="font-medium text-sc-text">
-                            {t('studio.settings.macPermGuideStep1Title', { browser: macGuideBrowserFull })}
-                          </div>
-                          <ul className="space-y-1 text-sc-secondary list-disc pl-4">
-                            <li>
-                              {t('studio.settings.macPermGuideStep1Prompt', { browser: macGuideBrowserFull })}
-                            </li>
-                            <li>
-                              {t('studio.settings.macPermGuideStep1Files', { browser: macGuideBrowserFull })}
-                            </li>
-                            <li>
-                              {isMac27OrNewer
-                                ? t('studio.settings.macPermGuideStep1Fda27', { browser: macGuideBrowserShort })
-                                : t('studio.settings.macPermGuideStep1FdaLegacy')}
-                            </li>
-                          </ul>
-                          <div className="pt-1 flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenMacPrivacySettings('files-and-folders')}
-                              data-testid="open-mac-files-settings-btn"
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-[7px] sc-btn-secondary text-[10.5px] font-medium"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>{t('studio.settings.macPermOpenFilesBtn')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenMacPrivacySettings('full-disk-access')}
-                              data-testid="open-mac-fda-settings-btn"
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-[7px] sc-btn-secondary text-[10.5px]"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>{t('studio.settings.macPermOpenFdaBtn')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyMacBrowserPath()}
-                              data-testid="copy-mac-browser-path-btn"
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-[7px] sc-btn-secondary text-[10.5px]"
-                            >
-                              {copiedMacPath ? (
-                                <Check className="w-3 h-3 text-sc-emerald" />
-                              ) : (
-                                <Copy className="w-3 h-3" />
-                              )}
-                              <span>
-                                {copiedMacPath
-                                  ? t('studio.settings.macPermCopiedPath')
-                                  : t('studio.settings.macPermCopyPathBtn', { browser: macGuideBrowserShort })}
-                              </span>
-                            </button>
-                          </div>
-                          <div className="px-2 py-1 rounded bg-[var(--bg-inset)] border border-[var(--border-subtle)] font-mono text-[10px] text-sc-muted select-all truncate">
-                            {macGuideDataPath}
-                          </div>
-                        </div>
-
-                        {/* Step 2: Keychain Safe Storage */}
-                        <div
-                          className={`p-2.5 rounded-[8px] border space-y-1 ${
-                            macGuideFocusStep === 'keychain'
-                              ? 'bg-sc-amber-soft border-sc-amber-border'
-                              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 font-medium text-sc-text">
-                            <KeyRound className="w-3 h-3 text-sc-amber shrink-0" />
-                            <span>
-                              {t('studio.settings.macPermGuideStep2Title', {
-                                service: macGuideKeychainService,
-                              })}
-                            </span>
-                          </div>
-                          <p className="text-sc-secondary">
-                            {t('studio.settings.macPermGuideStep2Desc', {
-                              service: macGuideKeychainService,
-                            })}
-                          </p>
-                        </div>
-                      </div>
-                    )}
                   </div>
-                )}
+                </div>
+
+                <div className="px-4 py-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="space-y-0.5 min-w-0">
+                      <span className="block text-[12px] font-medium text-sc-text">
+                        {t('studio.settings.webCacheLabel')}
+                      </span>
+                      <span className="block text-[11px] text-sc-secondary/80 leading-relaxed">
+                        {t('studio.settings.webCacheHint')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleClearWebCache()}
+                      data-testid="clear-web-cache-btn"
+                      className="flex items-center gap-1.5 h-[32px] px-3 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[12px] font-medium shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {busyAction === 'clear-cache'
+                          ? t('studio.settings.clearingWebCache')
+                          : t('studio.settings.clearWebCache')}
+                      </span>
+                    </button>
+                  </div>
+                  {cacheStatus && (
+                    <div
+                      className={`px-3 py-2 rounded-[8px] border text-[11px] leading-snug ${
+                        cacheStatus.ok
+                          ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
+                          : 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
+                      }`}
+                    >
+                      {cacheStatus.message}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: AI Login Session Helper */}
+          {activeNav === 'login' && (
+            <div className="space-y-5" data-testid="login-session-helper">
+              <p className="text-sc-secondary text-[12px] leading-relaxed">
+                {t('studio.settings.loginHelperDesc')}
+              </p>
+
+              {/* Action bar */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleOpenExternalLogin()}
+                  data-testid="open-external-login-btn"
+                  className="flex items-center gap-1.5 h-[32px] px-3.5 rounded-[8px] sc-btn-primary disabled:opacity-50 text-[12px] font-semibold"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{t('studio.settings.openSystemBrowser')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleImportCookies('chrome')}
+                  data-testid="import-chrome-cookies-btn"
+                  className="h-[32px] px-3 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[12px]"
+                >
+                  {busyAction === 'chrome'
+                    ? t('studio.settings.importingBrowser', { browser: 'Chrome' })
+                    : t('studio.settings.importFromChrome')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleImportCookies('edge')}
+                  data-testid="import-edge-cookies-btn"
+                  className="h-[32px] px-3 rounded-[8px] sc-btn-secondary disabled:opacity-50 text-[12px]"
+                >
+                  {busyAction === 'edge'
+                    ? t('studio.settings.importingBrowser', { browser: 'Edge' })
+                    : t('studio.settings.importFromEdge')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleClearAuthCookies()}
+                  data-testid="clear-auth-cookies-btn"
+                  className="flex items-center gap-1.5 h-[32px] px-3 rounded-[8px] sc-btn-ghost disabled:opacity-50 text-[12px]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    {busyAction === 'clear-auth'
+                      ? t('studio.settings.clearingAuthCache')
+                      : t('studio.settings.clearAuthCache')}
+                  </span>
+                </button>
               </div>
 
-              <div data-testid="cookie-sync-toggle">
+              {cookieStatus && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-[9px] border text-[11.5px] leading-relaxed animate-sc-fade-in ${
+                    cookieStatus.ok === true
+                      ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
+                      : cookieStatus.ok === false
+                        ? 'bg-sc-amber-soft border-sc-amber-border text-sc-amber'
+                        : 'bg-sc-accent-soft border-sc-accent-border text-sc-accent-text'
+                  }`}
+                >
+                  {cookieStatus.message}
+                </div>
+              )}
+
+              {/* Auto-keep Google session alive */}
+              <div className="sc-card overflow-hidden" data-testid="cookie-sync-toggle">
                 <SwitchRow
                   label={t('studio.settings.cookieSyncToggle')}
                   description={t('studio.settings.cookieSyncHint')}
@@ -743,14 +775,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={async checked =>
                     onStateChange(await api.updatePreferences({ cookieSyncEnabled: checked }))
                   }
+                  className="px-4 py-3"
                 />
                 {cookieSyncSummary && (
                   <div
                     data-testid="cookie-sync-status"
-                    className="px-3 pb-2.5 -mt-0.5 flex items-center gap-1.5 text-[11px] leading-snug"
+                    className="px-4 py-2 border-t border-sc-border bg-sc-inset flex items-center gap-2 text-[11px] leading-snug"
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      className={`w-[6px] h-[6px] rounded-full shrink-0 ${
                         cookieSyncSummary.tone === 'ok'
                           ? 'bg-[var(--emerald-solid)]'
                           : cookieSyncSummary.tone === 'warn'
@@ -760,7 +793,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <span
                       className={
-                        cookieSyncSummary.tone === 'warn' ? 'text-sc-amber' : 'text-sc-muted'
+                        cookieSyncSummary.tone === 'warn' ? 'text-sc-amber' : 'text-sc-secondary'
                       }
                     >
                       {cookieSyncSummary.text}
@@ -768,55 +801,208 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Clean, flat macOS Permission Guide (no 5-level nested boxes) */}
+              {isMac && (
+                <div
+                  className={`sc-card overflow-hidden ${
+                    macGuideFocusStep ? 'border-sc-amber-border' : ''
+                  }`}
+                  data-testid="mac-permission-guide"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMacGuideOpen(open => !open)}
+                    data-testid="mac-permission-guide-toggle"
+                    className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-sc-card-hover transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ShieldCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          macGuideFocusStep ? 'text-sc-amber' : 'text-sc-muted'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[12px] font-medium text-sc-text">
+                            {t('studio.settings.macPermGuideTitle')}
+                          </span>
+                          {macOsVersion && (
+                            <span className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-mono bg-sc-active text-sc-secondary leading-none">
+                              macOS {macOsVersion}
+                            </span>
+                          )}
+                        </div>
+                        <span className="block text-[11px] text-sc-muted mt-0.5 truncate">
+                          {t('studio.settings.macPermGuideSubtitle', { browser: macGuideBrowserShort })}
+                        </span>
+                      </div>
+                    </div>
+                    {macGuideOpen ? (
+                      <ChevronDown className="w-4 h-4 text-sc-muted shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-sc-muted shrink-0" />
+                    )}
+                  </button>
+
+                  {macGuideOpen && (
+                    <div className="border-t border-sc-border divide-y divide-[var(--border-subtle)] text-[11.5px] leading-relaxed">
+                      {/* Step 1 */}
+                      <div
+                        className={`px-4 py-3.5 space-y-2.5 ${
+                          macGuideFocusStep === 'app-data' ? 'bg-sc-amber-soft/50' : ''
+                        }`}
+                      >
+                        <div className="font-medium text-sc-text">
+                          {t('studio.settings.macPermGuideStep1Title', { browser: macGuideBrowserFull })}
+                        </div>
+                        <ul className="space-y-1.5 text-sc-secondary list-disc pl-4">
+                          <li>
+                            {t('studio.settings.macPermGuideStep1Prompt', { browser: macGuideBrowserFull })}
+                          </li>
+                          <li>
+                            {t('studio.settings.macPermGuideStep1Files', { browser: macGuideBrowserFull })}
+                          </li>
+                          <li>
+                            {isMac27OrNewer
+                              ? t('studio.settings.macPermGuideStep1Fda27', { browser: macGuideBrowserShort })
+                              : t('studio.settings.macPermGuideStep1FdaLegacy')}
+                          </li>
+                        </ul>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenMacPrivacySettings('files-and-folders')}
+                            data-testid="open-mac-files-settings-btn"
+                            className="flex items-center gap-1 h-[28px] px-2.5 rounded-[7px] sc-btn-secondary text-[11px] font-medium"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>{t('studio.settings.macPermOpenFilesBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenMacPrivacySettings('full-disk-access')}
+                            data-testid="open-mac-fda-settings-btn"
+                            className="flex items-center gap-1 h-[28px] px-2.5 rounded-[7px] sc-btn-secondary text-[11px]"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>{t('studio.settings.macPermOpenFdaBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyMacBrowserPath()}
+                            data-testid="copy-mac-browser-path-btn"
+                            className="flex items-center gap-1 h-[28px] px-2.5 rounded-[7px] sc-btn-secondary text-[11px]"
+                          >
+                            {copiedMacPath ? (
+                              <Check className="w-3 h-3 text-sc-emerald" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>
+                              {copiedMacPath
+                                ? t('studio.settings.macPermCopiedPath')
+                                : t('studio.settings.macPermCopyPathBtn', { browser: macGuideBrowserShort })}
+                            </span>
+                          </button>
+                        </div>
+                        <div className="px-2.5 py-1.5 rounded-[7px] bg-sc-inset font-mono text-[10.5px] text-sc-muted select-all truncate">
+                          {macGuideDataPath}
+                        </div>
+                      </div>
+
+                      {/* Step 2 */}
+                      <div
+                        className={`px-4 py-3.5 space-y-1.5 ${
+                          macGuideFocusStep === 'keychain' ? 'bg-sc-amber-soft/50' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-medium text-sc-text">
+                          <KeyRound className="w-3.5 h-3.5 text-sc-amber shrink-0" />
+                          <span>
+                            {t('studio.settings.macPermGuideStep2Title', {
+                              service: macGuideKeychainService,
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-sc-secondary">
+                          {t('studio.settings.macPermGuideStep2Desc', {
+                            service: macGuideKeychainService,
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-          </section>
+          )}
 
-          {/* 4. Muse API Gateway */}
-          <MuseGatewaySettingsSection
-            state={state}
-            onStateChange={onStateChange}
-            onCloseSettings={onClose}
-          />
-
-          {/* 5. About & Open-Source Compliance */}
-          <section className="space-y-2.5">
-            <SectionHeader
-              title={t('options.aboutTitle')}
-              icon={<FileText className="w-3.5 h-3.5" />}
+          {/* TAB 4: Muse API Gateway Dedicated Page */}
+          {activeNav === 'muse' && (
+            <MuseGatewaySettingsSection
+              state={state}
+              onStateChange={onStateChange}
+              onCloseSettings={onClose}
             />
+          )}
 
-            <div className="sc-card p-3.5 space-y-3">
-              <p className="text-sc-secondary text-[11.5px] leading-relaxed">
-                {t('options.aboutNote', { version: state.appVersion })}
-              </p>
-
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void handleOpenLegalDoc('LICENSE')}
-                  className="px-2.5 py-1 rounded-[8px] sc-btn-secondary text-[11px]"
-                >
-                  {t('options.viewGplLicense')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenLegalDoc('LICENSE-UPSTREAM-MIT')}
-                  className="px-2.5 py-1 rounded-[8px] sc-btn-secondary text-[11px]"
-                >
-                  {t('options.viewUpstreamLicense')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenLegalDoc('THIRD_PARTY_NOTICES.txt')}
-                  className="px-2.5 py-1 rounded-[8px] sc-btn-secondary text-[11px]"
-                >
-                  {t('options.viewThirdPartyNotices')}
-                </button>
+          {/* TAB 5: About & Open-Source Compliance */}
+          {activeNav === 'about' && (
+            <div className="space-y-5">
+              <div className="sc-card p-5 flex items-start gap-4">
+                <BrandMark className="w-11 h-11 rounded-[11px] shrink-0" />
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-[14px] font-semibold text-sc-text">SuperCodex Studio</h3>
+                    <span className="px-2 py-0.5 rounded-full bg-sc-active text-sc-secondary font-mono text-[10.5px]">
+                      v{state.appVersion}
+                    </span>
+                  </div>
+                  <p className="text-sc-secondary text-[12px] leading-relaxed">
+                    {t('options.aboutNote', { version: state.appVersion })}
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenLegalDoc('LICENSE')}
+                      className={`h-[28px] px-3 rounded-[7px] text-[11.5px] font-medium transition-colors ${
+                        legalTitle === 'LICENSE'
+                          ? 'bg-sc-active text-sc-text border border-sc-border-default'
+                          : 'sc-btn-secondary'
+                      }`}
+                    >
+                      {t('options.viewGplLicense')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenLegalDoc('LICENSE-UPSTREAM-MIT')}
+                      className={`h-[28px] px-3 rounded-[7px] text-[11.5px] font-medium transition-colors ${
+                        legalTitle === 'LICENSE-UPSTREAM-MIT'
+                          ? 'bg-sc-active text-sc-text border border-sc-border-default'
+                          : 'sc-btn-secondary'
+                      }`}
+                    >
+                      {t('options.viewUpstreamLicense')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenLegalDoc('THIRD_PARTY_NOTICES.txt')}
+                      className={`h-[28px] px-3 rounded-[7px] text-[11.5px] font-medium transition-colors ${
+                        legalTitle === 'THIRD_PARTY_NOTICES.txt'
+                          ? 'bg-sc-active text-sc-text border border-sc-border-default'
+                          : 'sc-btn-secondary'
+                      }`}
+                    >
+                      {t('options.viewThirdPartyNotices')}
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {legalTitle && legalContent !== null && (
-                <div className="space-y-1.5 pt-2 border-t border-sc-border">
-                  <div className="flex items-center justify-between text-[11px] text-sc-muted">
+                <div className="sc-card overflow-hidden animate-sc-fade-in">
+                  <div className="flex items-center justify-between px-4 py-2 border-b border-sc-border bg-sc-inset text-[11px] text-sc-muted">
                     <span className="font-mono">{legalTitle}</span>
                     <button
                       type="button"
@@ -829,15 +1015,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {t('common.close')}
                     </button>
                   </div>
-                  <pre className="p-3 sc-inset text-[10px] font-mono text-sc-secondary max-h-48 overflow-auto whitespace-pre-wrap select-text leading-relaxed">
+                  <pre className="p-4 text-[10.5px] font-mono text-sc-secondary max-h-72 overflow-auto whitespace-pre-wrap select-text leading-relaxed bg-sc-app/50">
                     {legalContent}
                   </pre>
                 </div>
               )}
             </div>
-          </section>
+          )}
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import React, { useState } from 'react';
-import { CheckCircle2, FolderPlus, Rocket } from 'lucide-react';
+import { Check, CheckCircle2, FolderPlus, Rocket } from 'lucide-react';
 import { BUILTIN_AI_SITES, useI18n, type ShellStateSnapshot } from '@shared';
 import { getShellApi } from '../shell-api';
 import { BrandMark } from './BrandMark';
+import { ModalShell } from './ui';
 
 interface OnboardingModalProps {
   state: ShellStateSnapshot;
@@ -52,165 +53,178 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] backdrop-blur-md p-4">
-      <div
-        className="w-full max-w-lg sc-modal p-6 space-y-5"
-        data-testid="onboarding-modal"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <BrandMark className="w-9 h-9 shrink-0 rounded-xl shadow-md" />
-            <div>
-              <h2 className="text-[15px] font-semibold text-sc-text tracking-tight">
-                {t('studio.onboarding.title')}
-              </h2>
-              <p className="text-[11.5px] text-sc-muted">Step {step} of 3 · Zero-Terminal Setup</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleSkip()}
-            className="px-2.5 py-1 rounded-lg sc-btn-ghost text-xs"
-          >
-            {t('studio.onboarding.skip')}
-          </button>
-        </div>
-
-        {/* 3-step sleek progress track */}
-        <div className="grid grid-cols-3 gap-1.5">
-          {[1, 2, 3].map(idx => (
-            <div
-              key={idx}
-              className={`h-1 rounded-full transition-colors duration-200 ${
-                idx <= step ? 'bg-[var(--accent)]' : 'bg-sc-active'
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* Step 1: Project directory */}
-        {step === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-[13.5px] font-semibold text-sc-text">{t('studio.onboarding.step1')}</h3>
-              <p className="text-xs text-sc-secondary leading-relaxed">
-                Grant your embedded local WebCodex Runner explicit access to one project folder. Root
-                and sensitive credential folders are automatically blocked for your safety.
-              </p>
-            </div>
-            {error && (
-              <div className="p-2.5 rounded-[10px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-xs">
-                {error}
-              </div>
-            )}
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => void handlePickFirstProject()}
-                className="flex items-center gap-2 px-4 py-2 rounded-[10px] sc-btn-primary text-xs font-semibold"
-              >
-                <FolderPlus className="w-4 h-4" />
-                <span>{t('studio.workspace.addProject')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="px-3.5 py-2 rounded-[10px] sc-btn-secondary text-xs text-sc-secondary hover:text-sc-text"
-              >
-                Continue Without Folder
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 2: Pick AI platform */}
-        {step === 2 && (
-          <div className="space-y-4">
-            <h3 className="text-[13.5px] font-semibold text-sc-text">{t('studio.onboarding.step2')}</h3>
-            <div className="grid grid-cols-3 gap-2">
-              {BUILTIN_AI_SITES.filter(site => site.category === 'primary').map(site => {
-                const selected = selectedSiteId === site.id;
-                return (
-                  <button
-                    key={site.id}
-                    type="button"
-                    onClick={() => setSelectedSiteId(site.id)}
-                    className={`p-2.5 rounded-[10px] border text-left text-xs transition-all ${
-                      selected
-                        ? 'bg-sc-accent-soft border-sc-accent-border text-sc-text shadow-sc-pill'
-                        : 'sc-card text-sc-secondary hover:bg-sc-card-hover hover:text-sc-text'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 font-medium">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/15"
-                        style={{ backgroundColor: site.badgeColor }}
-                      />
-                      <span className="truncate">{site.name}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="px-3.5 py-1.5 rounded-[9px] sc-btn-secondary text-xs"
-              >
-                {t('common.back')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className="px-4 py-1.5 rounded-[9px] sc-btn-primary text-xs font-semibold"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 3: Ready */}
-        {step === 3 && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sc-emerald">
-              <CheckCircle2 className="w-5 h-5" />
-              <h3 className="text-[13.5px] font-semibold">{t('studio.onboarding.step3')}</h3>
-            </div>
-            <div className="sc-card p-3.5 space-y-2 text-xs text-sc-secondary">
-              <div className="flex items-center justify-between">
-                <span>WebCodex Server &amp; Runner</span>
-                <span className="font-mono text-sc-text">{state.runtime.state}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Bundled RTK Compression</span>
-                <span className="font-mono text-sc-emerald">
-                  {state.runtime.rtkAvailable ? state.runtime.rtkVersion || 'Ready' : 'Pending'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Authorized Projects</span>
-                <span className="font-mono text-sc-text">{state.config.projects.length}</span>
-              </div>
-            </div>
-            <p className="text-[11.5px] text-sc-muted leading-relaxed">
-              Click &ldquo;{t('studio.workspace.insertCompact')}&rdquo; in the right sidebar inside any AI chat to activate local tools.
+    <ModalShell
+      closeOnBackdrop={false}
+      closeOnEscape={false}
+      maxWidthClass="max-w-[520px]"
+      className="p-6 space-y-6"
+      testId="onboarding-modal"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <BrandMark className="w-10 h-10 shrink-0 rounded-[10px]" />
+          <div>
+            <h2 className="text-[15px] font-semibold text-sc-text tracking-[-0.015em]">
+              {t('studio.onboarding.title')}
+            </h2>
+            <p className="text-[11.5px] text-sc-muted mt-0.5">
+              {t('studio.onboarding.subtitle', { step })}
             </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void handleFinish()}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-[10px] sc-btn-primary text-xs font-semibold"
-              >
-                <Rocket className="w-4 h-4" />
-                <span>{t('studio.onboarding.finish')}</span>
-              </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleSkip()}
+          className="px-2.5 py-1 rounded-[7px] sc-btn-ghost text-[11.5px]"
+        >
+          {t('studio.onboarding.skip')}
+        </button>
+      </div>
+
+      {/* Sleek 3-segment progress rail */}
+      <div className="grid grid-cols-3 gap-1.5">
+        {[1, 2, 3].map(idx => (
+          <div
+            key={idx}
+            className={`h-[3px] rounded-full transition-colors duration-200 ${
+              idx <= step ? 'bg-sc-text' : 'bg-sc-active'
+            }`}
+          />
+        ))}
+      </div>
+
+      {/* Step 1: Project directory */}
+      {step === 1 && (
+        <div className="space-y-5">
+          <div className="space-y-1.5">
+            <h3 className="text-[13.5px] font-semibold text-sc-text">{t('studio.onboarding.step1')}</h3>
+            <p className="text-[12px] text-sc-secondary leading-relaxed">
+              {t('studio.onboarding.step1Desc')}
+            </p>
+          </div>
+          {error && (
+            <div className="px-3 py-2 rounded-[8px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-[12px]">
+              {error}
+            </div>
+          )}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => void handlePickFirstProject()}
+              className="h-[34px] flex items-center gap-2 px-4 rounded-[9px] sc-btn-primary text-[12px] font-semibold"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              <span>{t('studio.workspace.addProject')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="h-[34px] px-3.5 rounded-[9px] sc-btn-secondary text-[12px] text-sc-secondary hover:text-sc-text"
+            >
+              {t('studio.onboarding.continueWithoutFolder')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2: Pick AI platform */}
+      {step === 2 && (
+        <div className="space-y-5">
+          <div className="space-y-1">
+            <h3 className="text-[13.5px] font-semibold text-sc-text">{t('studio.onboarding.step2')}</h3>
+            <p className="text-[12px] text-sc-secondary">{t('studio.onboarding.step2Desc')}</p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {BUILTIN_AI_SITES.filter(site => site.category === 'primary').map(site => {
+              const selected = selectedSiteId === site.id;
+              return (
+                <button
+                  key={site.id}
+                  type="button"
+                  onClick={() => setSelectedSiteId(site.id)}
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-[9px] border text-left text-[12px] transition-all ${
+                    selected
+                      ? 'bg-sc-active border-[var(--accent)] text-sc-text font-medium'
+                      : 'sc-card text-sc-secondary hover:bg-sc-card-hover hover:text-sc-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: site.badgeColor }}
+                    />
+                    <span className="truncate">{site.name}</span>
+                  </div>
+                  {selected && <Check className="w-3.5 h-3.5 text-sc-accent-text shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="h-[32px] px-3.5 rounded-[8px] sc-btn-secondary text-[12px]"
+            >
+              {t('common.back')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="h-[32px] px-4 rounded-[8px] sc-btn-primary text-[12px] font-semibold"
+            >
+              {t('studio.onboarding.next')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step 3: Ready */}
+      {step === 3 && (
+        <div className="space-y-5">
+          <div className="flex items-center gap-2 text-sc-emerald">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <h3 className="text-[13.5px] font-semibold">{t('studio.onboarding.step3')}</h3>
+          </div>
+
+          <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)] text-[12px]">
+            <div className="flex items-center justify-between px-3.5 py-2.5">
+              <span className="text-sc-secondary">{t('studio.onboarding.summaryRuntime')}</span>
+              <span className="font-mono text-sc-text">{state.runtime.state}</span>
+            </div>
+            <div className="flex items-center justify-between px-3.5 py-2.5">
+              <span className="text-sc-secondary">{t('studio.onboarding.summaryRtk')}</span>
+              <span className="font-mono text-sc-emerald">
+                {state.runtime.rtkAvailable ? state.runtime.rtkVersion || 'Ready' : 'Pending'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between px-3.5 py-2.5">
+              <span className="text-sc-secondary">{t('studio.onboarding.summaryProjects')}</span>
+              <span className="font-mono text-sc-text tabular-nums">
+                {state.config.projects.length}
+              </span>
             </div>
           </div>
-        )}
-      </div>
-    </div>
+
+          <p className="text-[11.5px] text-sc-muted leading-relaxed">
+            {t('studio.onboarding.step3Hint', { action: t('studio.workspace.insertCompact') })}
+          </p>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => void handleFinish()}
+              className="h-[34px] flex items-center gap-1.5 px-4 rounded-[9px] sc-btn-primary text-[12px] font-semibold"
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span>{t('studio.onboarding.finish')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </ModalShell>
   );
 };

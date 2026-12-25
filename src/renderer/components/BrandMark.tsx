@@ -8,8 +8,9 @@ interface BrandMarkProps {
 }
 
 /**
- * SuperCodex Studio brand icon: interlocking code-loop ribbons (<S>) with an AI four-point spark.
- * Uses React useId() to guarantee unique SVG gradient/mask IDs when multiple instances mount simultaneously.
+ * SuperCodex Studio brand icon: luminous pearl-ceramic tile with 3-tier isometric liquid-glass stack
+ * (Sky Cyan × Frosted White × Mist Indigo), representing Web AI × WebCodex × RTK unified workbench.
+ * Uses React useId() to guarantee unique SVG gradient IDs when multiple instances mount simultaneously.
  */
 export const BrandMark: React.FC<BrandMarkProps> = ({ className = 'w-6 h-6' }) => {
   const uid = useId().replace(/:/g, '');
@@ -24,96 +25,94 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ className = 'w-6 h-6' }) =
       focusable="false"
     >
       <defs>
-        <linearGradient id={id('bg')} x1="14%" y1="6%" x2="86%" y2="94%">
-          <stop offset="0%" stopColor="#18274B" />
-          <stop offset="48%" stopColor="#0C1429" />
-          <stop offset="100%" stopColor="#060A15" />
-        </linearGradient>
-        <linearGradient id={id('rim')} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.52" />
-          <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#818CF8" stopOpacity="0.34" />
-        </linearGradient>
-        <linearGradient id={id('uLow')} x1="28%" y1="42%" x2="62%" y2="66%" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0284C7" />
-          <stop offset="100%" stopColor="#2563EB" />
-        </linearGradient>
-        <linearGradient id={id('uTop')} x1="240" y1="450" x2="610" y2="250" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#22D3EE" />
-          <stop offset="52%" stopColor="#2DD4BF" />
-          <stop offset="100%" stopColor="#5EEAD4" />
-        </linearGradient>
-        <linearGradient id={id('uFold')} x1="337.7" y1="452" x2="355.9" y2="485.3" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#02182B" stopOpacity="0.62" />
-          <stop offset="100%" stopColor="#082F49" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={id('lUp')} x1="72%" y1="58%" x2="38%" y2="34%" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#4338CA" />
-          <stop offset="100%" stopColor="#3B82F6" />
-        </linearGradient>
-        <linearGradient id={id('lBot')} x1="784" y1="574" x2="414" y2="774" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#A78BFA" />
-          <stop offset="52%" stopColor="#818CF8" />
-          <stop offset="100%" stopColor="#60A5FA" />
-        </linearGradient>
-        <linearGradient id={id('lFold')} x1="686.4" y1="572" x2="668.1" y2="538.7" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1E1B4B" stopOpacity="0.66" />
-          <stop offset="100%" stopColor="#312E81" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={id('spark')} x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id={id('bg')} x1="16%" y1="6%" x2="84%" y2="96%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="55%" stopColor="#E0F2FE" />
-          <stop offset="100%" stopColor="#7DD3FC" />
+          <stop offset="55%" stopColor="#F4F7FC" />
+          <stop offset="100%" stopColor="#E4ECF8" />
         </linearGradient>
-        <mask id={id('mU')}>
-          <rect width="1024" height="1024" fill="black" />
-          <path
-            d="M 578 274 L 318 416 Q 268 442 318 468 L 502 574"
-            fill="none"
-            stroke="white"
-            strokeWidth="88"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </mask>
-        <mask id={id('mL')}>
-          <rect width="1024" height="1024" fill="black" />
-          <path
-            d="M 446 750 L 706 608 Q 756 582 706 556 L 522 450"
-            fill="none"
-            stroke="white"
-            strokeWidth="88"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </mask>
+        <linearGradient id={id('rim')} x1="10%" y1="4%" x2="90%" y2="96%">
+          <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.45" />
+        </linearGradient>
+        <linearGradient id={id('botSide')} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#3B66F5" />
+          <stop offset="50%" stopColor="#2243D4" />
+          <stop offset="100%" stopColor="#4A74FF" />
+        </linearGradient>
+        <linearGradient id={id('botTop')} x1="14%" y1="8%" x2="86%" y2="92%">
+          <stop offset="0%" stopColor="#608CFF" />
+          <stop offset="100%" stopColor="#2A50E6" />
+        </linearGradient>
+        <linearGradient id={id('midSide')} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#DCE8FB" />
+          <stop offset="50%" stopColor="#BDCEF0" />
+          <stop offset="100%" stopColor="#E2ECFB" />
+        </linearGradient>
+        <linearGradient id={id('midTop')} x1="16%" y1="8%" x2="86%" y2="92%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#E4EEFD" />
+        </linearGradient>
+        <linearGradient id={id('topSide')} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="50%" stopColor="#1982F2" />
+          <stop offset="100%" stopColor="#5FD7FF" />
+        </linearGradient>
+        <linearGradient id={id('topFace')} x1="18%" y1="6%" x2="84%" y2="92%">
+          <stop offset="0%" stopColor="#8BE6FF" />
+          <stop offset="46%" stopColor="#45C8FF" />
+          <stop offset="100%" stopColor="#2787FC" />
+        </linearGradient>
       </defs>
 
       <rect x="20" y="20" width="984" height="984" rx="224" fill={`url(#${id('bg')})`} />
 
-      <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
-        <g mask={`url(#${id('mU')})`}>
-          <rect x="180" y="180" width="500" height="500" fill={`url(#${id('uLow')})`} />
-          <polygon points="179.7,538.3 653.6,279.4 673.7,316.3 199.8,575.2" fill={`url(#${id('uFold')})`} />
-          <polygon points="179.7,538.3 653.6,279.4 570,120 120,380" fill={`url(#${id('uTop')})`} />
-        </g>
+      <g transform="translate(512 512) scale(1.06) translate(-512 -512)">
+        <path
+          d="M 556,506 L 734,612 Q 778,638 734,664 L 556,770 Q 512,796 468,770 L 290,664 Q 246,638 290,612 L 468,506 Q 512,480 556,506 Z"
+          transform="translate(0, 68)"
+          fill="#3B82F6"
+          opacity="0.16"
+        />
 
-        <g mask={`url(#${id('mL')})`}>
-          <rect x="344" y="344" width="500" height="500" fill={`url(#${id('lUp')})`} />
-          <polygon points="844.3,485.7 370.4,744.6 350.3,707.7 824.2,448.8" fill={`url(#${id('lFold')})`} />
-          <polygon points="844.3,485.7 370.4,744.6 454,904 904,644" fill={`url(#${id('lBot')})`} />
-        </g>
+        {/* Tier 3 (Bottom): Mist Indigo */}
+        <path
+          d="M 268,610 L 268,666 Q 268,680 290,693 L 468,799 Q 512,825 556,799 L 734,693 Q 756,680 756,666 L 756,610 Z"
+          fill={`url(#${id('botSide')})`}
+        />
+        <path
+          d="M 556,478 L 734,584 Q 778,610 734,636 L 556,742 Q 512,768 468,742 L 290,636 Q 246,610 290,584 L 468,478 Q 512,452 556,478 Z"
+          fill={`url(#${id('botTop')})`}
+        />
 
-        <g transform="translate(716, 326)">
-          <path
-            d="M 0 -86 C 6 -24 24 -6 86 0 C 24 6 6 24 0 86 C -6 24 -24 6 -86 0 C -24 -6 -6 -24 0 -86 Z"
-            fill={`url(#${id('spark')})`}
-          />
-          <path
-            d="M 0 -46 C 3 -13 13 -3 46 0 C 13 3 3 13 0 46 C -3 13 -13 3 -46 0 C -13 -3 -3 -13 0 -46 Z"
-            fill="#FFFFFF"
-          />
-        </g>
+        {/* Tier 2 (Middle): Frosted White */}
+        <path
+          d="M 268,484 L 268,540 Q 268,554 290,567 L 468,673 Q 512,699 556,673 L 734,567 Q 756,554 756,540 L 756,484 Z"
+          fill={`url(#${id('midSide')})`}
+        />
+        <path
+          d="M 556,352 L 734,458 Q 778,484 734,510 L 556,616 Q 512,642 468,616 L 290,510 Q 246,484 290,458 L 468,352 Q 512,326 556,352 Z"
+          fill={`url(#${id('midTop')})`}
+          stroke="#D4E2F8"
+          strokeWidth="5"
+        />
+
+        {/* Tier 1 (Top): Sky-Cyan Glass */}
+        <path
+          d="M 268,358 L 268,414 Q 268,428 290,441 L 468,547 Q 512,573 556,547 L 734,441 Q 756,428 756,414 L 756,358 Z"
+          fill={`url(#${id('topSide')})`}
+        />
+        <path
+          d="M 556,226 L 734,332 Q 778,358 734,384 L 556,490 Q 512,516 468,490 L 290,384 Q 246,358 290,332 L 468,226 Q 512,200 556,226 Z"
+          fill={`url(#${id('topFace')})`}
+        />
+        <path
+          d="M 294,386 L 468,490 Q 512,516 556,490 L 730,386"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="8"
+          strokeLinecap="round"
+          opacity="0.65"
+        />
       </g>
 
       <rect
@@ -124,7 +123,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ className = 'w-6 h-6' }) =
         rx="220"
         fill="none"
         stroke={`url(#${id('rim')})`}
-        strokeWidth="12"
+        strokeWidth="11"
       />
     </svg>
   );

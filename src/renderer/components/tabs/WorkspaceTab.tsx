@@ -101,9 +101,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
   const { projects, runnerPolicy, automation, prompt } = state.config;
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="space-y-6 text-[12px]">
       {/* 1. Authorized Local Projects */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader
           title={t('studio.workspace.projects')}
           count={projects.length}
@@ -112,22 +112,22 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
               type="button"
               onClick={() => void handlePickProject()}
               data-testid="add-project-btn"
-              className="flex items-center gap-1 px-2.5 py-1 rounded-[8px] sc-btn-secondary text-[11px] font-medium"
+              className="flex items-center gap-1 h-[24px] px-2 rounded-[7px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-sc-accent-text" />
+              <FolderPlus className="w-3 h-3" />
               <span>{t('studio.workspace.addProject')}</span>
             </button>
           }
         />
 
         {errorMsg && (
-          <div className="px-3 py-2 rounded-[10px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-[11px]">
+          <div className="px-3 py-2 rounded-[8px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose text-[11px]">
             {errorMsg}
           </div>
         )}
 
         {projects.length === 0 ? (
-          <div className="p-4 rounded-[12px] bg-sc-inset border border-dashed border-sc-border-default text-sc-muted text-[11.5px] leading-relaxed text-center">
+          <div className="px-4 py-5 rounded-[10px] border border-dashed border-sc-border-default text-sc-muted text-[11.5px] leading-relaxed text-center">
             {t('studio.workspace.noProjects')}
           </div>
         ) : (
@@ -152,25 +152,27 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   }}
                   title={isActive ? t('studio.workspace.activeProject') : t('studio.workspace.selectAsWorkingDir')}
                   className={`group relative px-3 py-2.5 transition-colors cursor-pointer ${
-                    isActive ? 'bg-sc-accent-soft' : 'hover:bg-sc-card-hover'
+                    isActive ? 'bg-sc-active/70' : 'hover:bg-sc-card-hover'
                   }`}
                 >
-                  {/* Active left accent pill bar */}
+                  {/* Single restrained active accent rail */}
                   {isActive && (
-                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--accent)]" />
+                    <span className="absolute left-0 top-2 bottom-2 w-[2px] rounded-r-full bg-[var(--accent)]" />
                   )}
 
-                  {/* Row 1: Folder + Full Name + Hover Actions */}
+                  {/* Row 1: Project Name + Hover Actions */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <FolderGit2
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isActive ? 'text-sc-accent-text' : 'text-sc-muted'
+                          isActive ? 'text-sc-text' : 'text-sc-muted'
                         }`}
                       />
                       <span
-                        className={`text-[12.5px] font-medium truncate ${
-                          isActive ? 'text-sc-text' : 'text-sc-secondary group-hover:text-sc-text'
+                        className={`text-[12.5px] truncate ${
+                          isActive
+                            ? 'text-sc-text font-semibold'
+                            : 'text-sc-secondary font-medium group-hover:text-sc-text'
                         }`}
                       >
                         {project.name}
@@ -185,7 +187,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
 
                     <div
                       className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
-                        isActive ? 'opacity-80 group-hover:opacity-100' : 'opacity-45 group-hover:opacity-100'
+                        isActive ? 'opacity-70 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
                       }`}
                       onClick={e => e.stopPropagation()}
                     >
@@ -194,7 +196,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                         onClick={() => onOpenProjectFiles(project.id)}
                         data-testid={`open-project-files-${project.id}`}
                         title={t('studio.workspace.browseFiles')}
-                        className="p-1 rounded-md hover:bg-sc-active text-sc-secondary hover:text-sc-accent-text transition-colors"
+                        className="p-1 rounded-[6px] hover:bg-sc-active text-sc-muted hover:text-sc-text transition-colors"
                       >
                         <FolderOpen className="w-3.5 h-3.5" />
                       </button>
@@ -208,7 +210,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                             ? t('studio.workspace.projectReadOnlyHint')
                             : t('studio.workspace.projectWritableHint')
                         }
-                        className={`p-1 rounded-md hover:bg-sc-active transition-colors ${
+                        className={`p-1 rounded-[6px] hover:bg-sc-active transition-colors ${
                           project.readOnly
                             ? 'text-sc-amber'
                             : 'text-sc-muted hover:text-sc-text'
@@ -220,30 +222,30 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                         type="button"
                         onClick={async () => onStateChange(await api.removeProject(project.id))}
                         title={t('studio.workspace.removeProject')}
-                        className="p-1 rounded-md hover:bg-sc-rose-soft text-sc-muted hover:text-sc-rose transition-colors"
+                        className="p-1 rounded-[6px] hover:bg-sc-rose-soft text-sc-muted hover:text-sc-rose transition-colors"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
 
-                  {/* Row 2: Compact path + Git branch badge */}
+                  {/* Row 2: Compact Path + Subtle Git Branch / Active Text */}
                   <div className="mt-1 pl-[22px] flex items-center justify-between gap-2">
                     <span
-                      className="text-[10.5px] font-mono text-sc-muted truncate"
+                      className="text-[11px] font-mono text-sc-muted truncate"
                       title={project.path}
                     >
                       {formatCompactPath(project.path)}
                     </span>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {branch && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-md bg-sc-emerald-soft text-sc-emerald text-[10px] font-mono max-w-[88px] truncate">
-                          <GitBranch className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                        <span className="inline-flex items-center gap-0.5 text-[10.5px] font-mono text-sc-emerald max-w-[84px] truncate">
+                          <GitBranch className="w-2.5 h-2.5 shrink-0 opacity-75" />
                           <span className="truncate">{branch}</span>
                         </span>
                       )}
                       {isActive && (
-                        <span className="px-1.5 py-[1px] rounded-md bg-sc-accent-soft text-sc-accent-text text-[9.5px] font-medium">
+                        <span className="text-[10px] font-medium text-sc-accent-text">
                           {t('studio.workspace.activeProject')}
                         </span>
                       )}
@@ -257,7 +259,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
 
         {switchNotice && (
           <p
-            className="px-2.5 py-1.5 rounded-lg bg-sc-emerald-soft border border-sc-emerald-border text-[11px] text-sc-emerald"
+            className="px-3 py-1.5 rounded-[8px] bg-sc-emerald-soft border border-sc-emerald-border text-[11px] text-sc-emerald animate-sc-fade-in"
             data-testid="working-dir-switch-notice"
           >
             {switchNotice}
@@ -266,19 +268,19 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
       </section>
 
       {/* 2. Prompt Quick Actions */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader
           title={t('studio.workspace.instructions')}
           tip={t('studio.workspace.instructionsHint')}
           tipTitle={t('studio.workspace.usageTipTitle')}
         />
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <button
             type="button"
             onClick={() => void handleInject({ kind: 'compact' })}
             data-testid="insert-compact-btn"
-            className="w-full h-[36px] flex items-center justify-center gap-2 px-3 rounded-[10px] sc-btn-primary text-[12px] font-medium"
+            className="w-full h-[34px] flex items-center justify-center gap-2 px-3 rounded-[9px] sc-btn-primary text-[12px] font-semibold"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>{t('studio.workspace.insertCompact')}</span>
@@ -288,44 +290,33 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
             <button
               type="button"
               onClick={() => void handleInject({ kind: 'full' })}
-              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-[9px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
+              className="h-[30px] flex items-center justify-center gap-1 px-2 rounded-[8px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
             >
-              <FileText className="w-3 h-3 shrink-0 opacity-75" />
+              <FileText className="w-3 h-3 shrink-0 opacity-70" />
               <span className="truncate">{t('studio.workspace.insertFull')}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleInject({ kind: 'reminder' })}
-              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-[9px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
+              className="h-[30px] flex items-center justify-center gap-1 px-2 rounded-[8px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
             >
-              <Play className="w-3 h-3 shrink-0 opacity-75" />
+              <Play className="w-3 h-3 shrink-0 opacity-70" />
               <span className="truncate">{t('studio.workspace.insertReminder')}</span>
             </button>
             <button
               type="button"
               onClick={() => void handleInject({ kind: 'attach-file' })}
-              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-[9px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
+              className="h-[30px] flex items-center justify-center gap-1 px-2 rounded-[8px] sc-btn-secondary text-[11px] font-medium text-sc-secondary hover:text-sc-text"
             >
-              <Paperclip className="w-3 h-3 shrink-0 opacity-75" />
+              <Paperclip className="w-3 h-3 shrink-0 opacity-70" />
               <span className="truncate">{t('studio.workspace.attachFile')}</span>
             </button>
           </div>
         </div>
 
-        <div className="sc-card overflow-hidden" data-testid="auto-switch-gemini-task-mode">
-          <SwitchRow
-            label={t('studio.workspace.autoSwitchGeminiTaskMode')}
-            description={t('studio.workspace.autoSwitchGeminiTaskModeHint')}
-            checked={prompt.autoSwitchGeminiTaskMode}
-            onChange={async checked =>
-              onStateChange(await api.updatePrompt({ autoSwitchGeminiTaskMode: checked }))
-            }
-          />
-        </div>
-
         {injectStatus && (
           <div
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] border ${
+            className={`px-3 py-1.5 rounded-[8px] text-[11px] border animate-sc-fade-in ${
               injectStatus.ok
                 ? 'bg-sc-emerald-soft border-sc-emerald-border text-sc-emerald'
                 : 'bg-sc-rose-soft border-sc-rose-border text-sc-rose'
@@ -336,34 +327,48 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
         )}
       </section>
 
-      {/* 3. Global Read-Only Safe Mode */}
-      <section>
-        <div
-          className={`sc-card overflow-hidden transition-colors ${
-            runnerPolicy.readOnlySafeMode ? 'border-sc-amber-border bg-sc-amber-soft' : ''
-          }`}
-        >
-          <SwitchRow
-            icon={
-              <ShieldAlert
-                className={`w-4 h-4 ${
-                  runnerPolicy.readOnlySafeMode ? 'text-sc-amber' : 'text-sc-muted'
-                }`}
-              />
-            }
-            label={t('studio.workspace.readOnlyMode')}
-            description={t('studio.workspace.readOnlyHint')}
-            checked={runnerPolicy.readOnlySafeMode}
-            tone="amber"
-            onChange={async checked =>
-              onStateChange(await api.updateRunnerPolicy({ readOnlySafeMode: checked }))
-            }
-          />
+      {/* 3. Mode & Safety (consolidated cleanly without box clutter) */}
+      <section className="space-y-2.5">
+        <SectionHeader title={t('studio.workspace.modeSection')} />
+        <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
+          <div data-testid="auto-switch-gemini-task-mode">
+            <SwitchRow
+              label={t('studio.workspace.autoSwitchGeminiTaskMode')}
+              description={t('studio.workspace.autoSwitchGeminiTaskModeHint')}
+              checked={prompt.autoSwitchGeminiTaskMode}
+              onChange={async checked =>
+                onStateChange(await api.updatePrompt({ autoSwitchGeminiTaskMode: checked }))
+              }
+            />
+          </div>
+
+          <div className={runnerPolicy.readOnlySafeMode ? 'bg-sc-amber-soft/60' : ''}>
+            <SwitchRow
+              icon={
+                <ShieldAlert
+                  className={`w-3.5 h-3.5 ${
+                    runnerPolicy.readOnlySafeMode ? 'text-sc-amber' : 'text-sc-muted'
+                  }`}
+                />
+              }
+              label={
+                <span className={runnerPolicy.readOnlySafeMode ? 'text-sc-amber' : ''}>
+                  {t('studio.workspace.readOnlyMode')}
+                </span>
+              }
+              description={t('studio.workspace.readOnlyHint')}
+              checked={runnerPolicy.readOnlySafeMode}
+              tone="amber"
+              onChange={async checked =>
+                onStateChange(await api.updateRunnerPolicy({ readOnlySafeMode: checked }))
+              }
+            />
+          </div>
         </div>
       </section>
 
       {/* 4. Automation Loop & RTK Compression */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader title={t('studio.workspace.automation')} />
 
         <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
@@ -400,7 +405,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                 <SlidersHorizontal className="w-3.5 h-3.5 text-sc-muted" />
                 <span>{t('studio.workspace.delaysLabel')}</span>
               </span>
-              <span className="flex items-center gap-1.5 text-[10.5px] font-mono text-sc-muted tabular-nums">
+              <span className="flex items-center gap-1.5 text-[11px] font-mono text-sc-muted tabular-nums">
                 <span>
                   {automation.autoExecuteDelayMs}/{automation.autoInsertDelayMs}/
                   {automation.autoSubmitDelayMs}ms
@@ -414,9 +419,9 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
             </button>
 
             {showDelays && (
-              <div className="px-3 pb-3 pt-1.5 grid grid-cols-3 gap-2 bg-sc-inset">
+              <div className="px-3 pb-3 pt-2 grid grid-cols-3 gap-2 border-t border-sc-border bg-sc-inset">
                 <label className="space-y-1">
-                  <span className="block text-[10px] text-sc-muted">
+                  <span className="block text-[10.5px] text-sc-muted">
                     {t('studio.workspace.delayExec')}
                   </span>
                   <input
@@ -436,7 +441,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[10px] text-sc-muted">
+                  <span className="block text-[10.5px] text-sc-muted">
                     {t('studio.workspace.delayInsert')}
                   </span>
                   <input
@@ -456,7 +461,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[10px] text-sc-muted">
+                  <span className="block text-[10.5px] text-sc-muted">
                     {t('studio.workspace.delaySubmit')}
                   </span>
                   <input
@@ -482,11 +487,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = ({
           {/* RTK Prompt Compression */}
           <SwitchRow
             icon={<Zap className="w-3.5 h-3.5 text-sc-emerald" />}
-            label={
-              <span className={prompt.useRtkWithWebCodex ? 'text-sc-emerald' : 'text-sc-text'}>
-                {t('studio.workspace.enableRtk')}
-              </span>
-            }
+            label={t('studio.workspace.enableRtk')}
             description={t('studio.workspace.enableRtkHint')}
             checked={prompt.useRtkWithWebCodex}
             tone="emerald"

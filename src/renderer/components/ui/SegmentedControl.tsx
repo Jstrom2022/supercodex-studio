@@ -26,11 +26,11 @@ export function SegmentedControl<T extends string>({
   fullWidth = true,
   className = '',
 }: SegmentedControlProps<T>): React.ReactElement {
-  const pad = size === 'xs' ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1.5 text-[11.5px]';
+  const pad = size === 'xs' ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-[12px]';
 
   return (
     <div
-      className={`inline-flex items-center gap-0.5 p-[3px] rounded-[10px] bg-sc-inset border border-sc-border ${
+      className={`inline-flex items-center gap-0.5 p-[2px] rounded-[9px] bg-sc-inset border border-sc-border ${
         fullWidth ? 'w-full' : ''
       } ${className}`}
     >
@@ -44,10 +44,10 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={`${
               fullWidth ? 'flex-1' : ''
-            } flex items-center justify-center gap-1 rounded-[7px] font-medium transition-all duration-150 ${pad} ${
+            } flex items-center justify-center gap-1.5 rounded-[7px] font-medium transition-all duration-150 ${pad} ${
               active
                 ? 'bg-sc-elevated text-sc-text shadow-sc-pill border border-sc-border'
-                : 'text-sc-secondary hover:text-sc-text border border-transparent'
+                : 'text-sc-muted hover:text-sc-text border border-transparent'
             }`}
           >
             {option.label}

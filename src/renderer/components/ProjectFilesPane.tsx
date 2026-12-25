@@ -10,11 +10,14 @@ import {
   ExternalLink,
   File,
   FileCode2,
+  FileJson,
   FilePlus2,
+  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
   GripVertical,
+  Image as ImageIcon,
   Lock,
   Maximize2,
   MessageSquarePlus,
@@ -38,6 +41,7 @@ import {
 } from '@shared';
 import { getShellApi } from '../shell-api';
 import { CodeEditorView, detectLanguageMeta, type EditorSelectionInfo } from './CodeEditorView';
+import { Select } from './ui';
 
 interface ProjectFilesPaneProps {
   state: ShellStateSnapshot;
@@ -125,6 +129,35 @@ function getBaseName(relativePath: string): string {
 
 function makeTabKey(projectId: string, relativePath: string): string {
   return `${projectId}::${relativePath}`;
+}
+
+function renderFileTypeIcon(fileName: string, className = 'w-3.5 h-3.5 shrink-0'): React.ReactNode {
+  const lower = fileName.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  const ext = dot >= 0 ? lower.slice(dot) : '';
+
+  if (ext === '.ts' || ext === '.tsx') {
+    return <FileCode2 className={`${className} text-sky-400/90`} />;
+  }
+  if (ext === '.js' || ext === '.jsx' || ext === '.mjs' || ext === '.cjs') {
+    return <FileCode2 className={`${className} text-amber-400/90`} />;
+  }
+  if (ext === '.json' || ext === '.jsonc' || ext === '.yaml' || ext === '.yml' || ext === '.toml') {
+    return <FileJson className={`${className} text-amber-300/80`} />;
+  }
+  if (ext === '.css' || ext === '.scss' || ext === '.less' || ext === '.html' || ext === '.vue' || ext === '.svelte') {
+    return <FileCode2 className={`${className} text-violet-400/85`} />;
+  }
+  if (ext === '.py' || ext === '.rs' || ext === '.go' || ext === '.sh' || ext === '.zsh') {
+    return <FileCode2 className={`${className} text-emerald-400/85`} />;
+  }
+  if (ext === '.md' || ext === '.mdx' || ext === '.txt') {
+    return <FileText className={`${className} text-indigo-300/85`} />;
+  }
+  if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg' || ext === '.gif' || ext === '.ico') {
+    return <ImageIcon className={`${className} text-rose-400/80`} />;
+  }
+  return <File className={`${className} text-sc-muted`} />;
 }
 
 export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
@@ -1035,16 +1068,16 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
             style={{ paddingLeft: `${depth * 14 + 8}px` }}
             data-testid={`fs-tree-entry-${entry.relativePath}`}
             data-drop-target={isDropTarget ? 'true' : undefined}
-            className={`group mx-1.5 flex items-center justify-between gap-1 pr-1.5 py-[5px] rounded-[7px] text-[11.5px] cursor-pointer select-none transition-colors ${
+            className={`group mx-1.5 flex items-center justify-between gap-1 pr-1.5 py-[4.5px] rounded-[6px] text-[12px] cursor-pointer select-none transition-colors ${
               isDraggingSelf ? 'opacity-45 ' : ''
             }${
               isDropTarget
                 ? 'bg-sc-accent-soft text-sc-accent-text ring-1 ring-inset ring-[var(--accent)] font-medium'
                 : isSelected
-                  ? 'bg-sc-accent-soft text-sc-accent-text font-medium'
+                  ? 'bg-sc-active text-sc-text font-medium'
                   : entry.isIgnored
-                    ? 'text-sc-muted hover:bg-sc-active hover:text-sc-secondary'
-                    : 'text-sc-secondary hover:bg-sc-active hover:text-sc-text'
+                    ? 'text-sc-muted/75 hover:bg-sc-card-hover hover:text-sc-secondary'
+                    : 'text-sc-secondary hover:bg-sc-card-hover hover:text-sc-text'
             }`}
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1056,15 +1089,15 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
                     <ChevronRight className="w-3 h-3 text-sc-muted shrink-0" />
                   )}
                   {isExpanded ? (
-                    <FolderOpen className="w-3.5 h-3.5 text-sc-amber shrink-0" />
+                    <FolderOpen className="w-3.5 h-3.5 text-sc-amber/90 shrink-0" />
                   ) : (
-                    <Folder className="w-3.5 h-3.5 text-sc-amber opacity-85 shrink-0" />
+                    <Folder className="w-3.5 h-3.5 text-sc-amber/75 shrink-0" />
                   )}
                 </>
               ) : (
                 <>
                   <span className="w-3 shrink-0" />
-                  <File className="w-3.5 h-3.5 text-sc-muted shrink-0" />
+                  {renderFileTypeIcon(entry.name)}
                 </>
               )}
               <span className="truncate" title={entry.relativePath}>
@@ -1183,24 +1216,23 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
             {treeCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
           </button>
 
-          <FileCode2 className="w-3.5 h-3.5 text-sc-accent-text shrink-0" />
+          <FileCode2 className="w-3.5 h-3.5 text-sc-muted shrink-0" />
 
           {projects.length > 0 ? (
-            <select
+            <Select
+              size="xs"
+              testId="files-project-selector"
               value={activeProject?.id ?? ''}
-              onChange={e => onSelectProjectId(e.target.value)}
-              data-testid="files-project-selector"
-              className="max-w-[200px] px-2 py-0.5 text-[11.5px] font-medium truncate sc-input"
-            >
-              {projects.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {state.gitBranches[p.id] ? ` (${state.gitBranches[p.id]})` : ''}
-                </option>
-              ))}
-            </select>
+              onChange={onSelectProjectId}
+              className="w-[186px] min-w-0"
+              options={projects.map(p => ({
+                value: p.id,
+                label: p.name,
+                hint: state.gitBranches[p.id] ?? undefined,
+              }))}
+            />
           ) : (
-            <span className="text-xs font-medium text-sc-secondary">{t('studio.files.title')}</span>
+            <span className="text-[12px] font-medium text-sc-secondary">{t('studio.files.title')}</span>
           )}
 
           {activeProjectReadOnly && (
@@ -1308,7 +1340,7 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* Left File Tree */}
           {!treeCollapsed && (
-            <div className="w-[232px] shrink-0 flex flex-col border-r border-sc-border bg-sc-surface min-h-0">
+            <div className="w-[216px] shrink-0 flex flex-col border-r border-sc-border bg-sc-surface min-h-0">
               {/* Search & toolbar */}
               <div className="p-2 space-y-2 border-b border-sc-border shrink-0">
                 <div className="relative">
@@ -1505,9 +1537,9 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
                       >
                         <div className="flex items-center gap-1.5 text-[11.5px] text-sc-text">
                           {match.kind === 'directory' ? (
-                            <Folder className="w-3.5 h-3.5 text-sc-amber shrink-0" />
+                            <Folder className="w-3.5 h-3.5 text-sc-amber/80 shrink-0" />
                           ) : (
-                            <File className="w-3.5 h-3.5 text-sc-muted shrink-0" />
+                            renderFileTypeIcon(match.name)
                           )}
                           <span className="truncate font-medium">{match.name}</span>
                         </div>
@@ -1599,9 +1631,9 @@ export const ProjectFilesPane: React.FC<ProjectFilesPaneProps> = ({
                       onClick={() => void handleSendToChat()}
                       data-testid="fs-send-to-chat-btn"
                       title={t('studio.files.sendToChat')}
-                      className="flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-sc-accent-soft hover:brightness-110 border border-sc-accent-border text-sc-accent-text font-medium transition-all"
+                      className="flex items-center gap-1 h-[24px] px-2 rounded-[6px] sc-btn-secondary text-sc-text text-[11px] font-medium transition-all"
                     >
-                      <MessageSquarePlus className="w-3 h-3" />
+                      <MessageSquarePlus className="w-3 h-3 text-sc-accent-text" />
                       <span className="hidden sm:inline">{t('studio.files.sendToChat')}</span>
                     </button>
 

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 SuperCodex Studio Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BaseWindow, WebContentsView } from 'electron';
+import { BaseWindow, nativeTheme, WebContentsView } from 'electron';
 import { IPC_CHANNELS, type ShellStateSnapshot } from '@shared';
 import type { IpcRouter } from '../ipc/ipc-router';
 import {
@@ -24,11 +24,23 @@ export {
   type WorkspaceLayoutInput,
 };
 
+export type WindowThemePref = 'system' | 'light' | 'dark';
+
+const DARK_WINDOW_BG = '#0b0c0e';
+const LIGHT_WINDOW_BG = '#f2f3f6';
+
+function resolveWindowBg(theme: WindowThemePref): string {
+  if (theme === 'dark') return DARK_WINDOW_BG;
+  if (theme === 'light') return LIGHT_WINDOW_BG;
+  return nativeTheme.shouldUseDarkColors ? DARK_WINDOW_BG : LIGHT_WINDOW_BG;
+}
+
 export interface WorkspaceWindowOptions {
   shellPreloadPath: string;
   rendererUrl?: string;
   rendererHtmlPath: string;
   ipcRouter: IpcRouter;
+  initialTheme?: WindowThemePref;
   initialLayout: {
     sidebarCollapsed: boolean;
     sidebarWidth: number;
@@ -40,6 +52,7 @@ export interface WorkspaceWindowOptions {
   };
   iconPath?: string;
   onCloseAttempt: (event: Electron.Event) => void;
+  onFullScreenChange?: (fullScreen: boolean) => void;
 }
 
 /**
@@ -54,6 +67,8 @@ export class WorkspaceWindow {
   private readonly ipcRouter: IpcRouter;
   private attachedChatView: WebContentsView | null = null;
   private attachedPreviewView: WebContentsView | null = null;
+  private themePref: WindowThemePref;
+  private readonly handleNativeThemeUpdated: () => void;
   private layoutState: {
     sidebarCollapsed: boolean;
     sidebarWidth: number;
@@ -67,19 +82,29 @@ export class WorkspaceWindow {
 
   constructor(opts: WorkspaceWindowOptions) {
     this.ipcRouter = opts.ipcRouter;
+    this.themePref = opts.initialTheme ?? 'dark';
+    nativeTheme.themeSource = this.themePref;
+
     this.layoutState = {
       ...opts.initialLayout,
       modalOpen: false,
     };
 
+    const isMac = process.platform === 'darwin';
     this.baseWindow = new BaseWindow({
       width: 1440,
       height: 920,
       minWidth: 1024,
       minHeight: 680,
       title: 'SuperCodex Studio',
-      backgroundColor: '#111113',
+      backgroundColor: resolveWindowBg(this.themePref),
       show: true,
+      ...(isMac
+        ? {
+            titleBarStyle: 'hiddenInset' as const,
+            trafficLightPosition: { x: 14, y: 15 },
+          }
+        : {}),
       ...(opts.iconPath ? { icon: opts.iconPath } : {}),
     });
 
@@ -100,11 +125,28 @@ export class WorkspaceWindow {
       this.ipcRouter.unregisterWebContents(this.shellView.webContents.id);
     });
 
+    this.handleNativeThemeUpdated = () => {
+      if (this.baseWindow.isDestroyed()) return;
+      if (this.themePref === 'system') {
+        this.baseWindow.setBackgroundColor(resolveWindowBg('system'));
+      }
+    };
+    nativeTheme.on('updated', this.handleNativeThemeUpdated);
+    this.baseWindow.on('closed', () => {
+      nativeTheme.removeListener('updated', this.handleNativeThemeUpdated);
+    });
+
     this.baseWindow.on('resize', () => this.relayout());
     this.baseWindow.on('maximize', () => this.relayout());
     this.baseWindow.on('unmaximize', () => this.relayout());
-    this.baseWindow.on('enter-full-screen', () => this.relayout());
-    this.baseWindow.on('leave-full-screen', () => this.relayout());
+    this.baseWindow.on('enter-full-screen', () => {
+      this.relayout();
+      opts.onFullScreenChange?.(true);
+    });
+    this.baseWindow.on('leave-full-screen', () => {
+      this.relayout();
+      opts.onFullScreenChange?.(false);
+    });
     this.baseWindow.on('close', opts.onCloseAttempt);
 
     if (opts.rendererUrl) {
@@ -114,6 +156,19 @@ export class WorkspaceWindow {
     }
 
     this.relayout();
+  }
+
+  applyTheme(theme: WindowThemePref): void {
+    this.themePref = theme;
+    nativeTheme.themeSource = theme;
+    if (!this.baseWindow.isDestroyed()) {
+      this.baseWindow.setBackgroundColor(resolveWindowBg(theme));
+    }
+  }
+
+  isFullScreen(): boolean {
+    if (this.baseWindow.isDestroyed()) return false;
+    return this.baseWindow.isFullScreen();
   }
 
   updateLayout(patch: Partial<WorkspaceWindow['layoutState']>): void {

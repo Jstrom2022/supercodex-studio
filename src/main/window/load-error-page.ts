@@ -61,25 +61,37 @@ export function buildLoadErrorHtml(options: LoadErrorPageOptions): string {
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f7f9;
+    --bg: #f2f3f6;
     --card: #ffffff;
-    --border: rgba(15, 23, 42, 0.1);
-    --text: #0f172a;
-    --muted: #475569;
-    --code-bg: #f1f5f9;
-    --accent: #2563eb;
-    --accent-hover: #1d4ed8;
+    --inset: rgba(15, 23, 42, 0.032);
+    --border: rgba(15, 23, 42, 0.085);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --text: #111318;
+    --secondary: #4c5262;
+    --muted: #767d8e;
+    --btn-bg: #14161b;
+    --btn-hover: #252934;
+    --btn-text: #ffffff;
+    --warn-bg: rgba(245, 158, 11, 0.1);
+    --warn-border: rgba(245, 158, 11, 0.25);
+    --warn-text: #b45309;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #111317;
-      --card: #181b21;
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --code-bg: #0f1115;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
+      --bg: #0b0c0e;
+      --card: #12141a;
+      --inset: rgba(255, 255, 255, 0.03);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f0f1f4;
+      --secondary: #a1a7b5;
+      --muted: #72788a;
+      --btn-bg: #eceef2;
+      --btn-hover: #ffffff;
+      --btn-text: #0f1115;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.26);
+      --warn-text: #fbbf24;
     }
   }
   * { box-sizing: border-box; }
@@ -88,7 +100,8 @@ export function buildLoadErrorHtml(options: LoadErrorPageOptions): string {
     min-height: 100%;
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -96,38 +109,59 @@ export function buildLoadErrorHtml(options: LoadErrorPageOptions): string {
   }
   .card {
     width: 100%;
-    max-width: 520px;
+    max-width: 480px;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 28px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 20px 56px -16px rgba(0, 0, 0, 0.28);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    margin-bottom: 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
   }
   h1 {
-    margin: 0 0 10px;
-    font-size: 18px;
+    margin: 0 0 8px;
+    font-size: 16px;
     font-weight: 600;
+    letter-spacing: -0.015em;
     line-height: 1.35;
   }
   p {
-    margin: 0 0 16px;
-    font-size: 13.5px;
+    margin: 0 0 18px;
+    font-size: 12.5px;
     line-height: 1.6;
-    color: var(--muted);
+    color: var(--secondary);
   }
   .meta {
-    background: var(--code-bg);
+    background: var(--inset);
     border: 1px solid var(--border);
     border-radius: 9px;
-    padding: 12px 14px;
+    padding: 11px 13px;
     margin-bottom: 20px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 12px;
-    line-height: 1.55;
+    font-family: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.6;
     word-break: break-all;
+    color: var(--secondary);
   }
   .meta-row + .meta-row {
-    margin-top: 6px;
+    margin-top: 4px;
   }
   .meta-label {
     color: var(--muted);
@@ -135,38 +169,41 @@ export function buildLoadErrorHtml(options: LoadErrorPageOptions): string {
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
   }
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 8px 16px;
+    height: 34px;
+    padding: 0 16px;
     border-radius: 8px;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 12.5px;
+    font-weight: 600;
     text-decoration: none;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
   .btn.primary {
-    background: var(--accent);
-    color: #ffffff;
+    background: var(--btn-bg);
+    color: var(--btn-text);
   }
   .btn.primary:hover {
-    background: var(--accent-hover);
+    background: var(--btn-hover);
   }
   .btn.secondary {
     background: transparent;
     color: var(--text);
-    border: 1px solid var(--border);
+    font-weight: 500;
+    border: 1px solid var(--border-strong);
   }
   .btn.secondary:hover {
-    background: var(--code-bg);
+    background: var(--inset);
   }
 </style>
 </head>
 <body>
   <main class="card" role="alert">
+    <div class="badge"><span class="dot"></span><span>${escapeHtml(codeLabel)}</span></div>
     <h1>${escapeHtml(title)}</h1>
     <p>${escapeHtml(hint)}</p>
     <div class="meta">

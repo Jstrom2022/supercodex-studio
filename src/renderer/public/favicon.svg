@@ -1,71 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="14%" y1="6%" x2="86%" y2="94%">
-      <stop offset="0%" stop-color="#18274B"/>
-      <stop offset="48%" stop-color="#0C1429"/>
-      <stop offset="100%" stop-color="#060A15"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.52"/>
-      <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.34"/>
-    </linearGradient>
-    <linearGradient id="uLow" x1="28%" y1="42%" x2="62%" y2="66%" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0284C7"/>
-      <stop offset="100%" stop-color="#2563EB"/>
-    </linearGradient>
-    <linearGradient id="uTop" x1="240" y1="450" x2="610" y2="250" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22D3EE"/>
-      <stop offset="52%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#5EEAD4"/>
-    </linearGradient>
-    <linearGradient id="uFold" x1="337.7" y1="452" x2="355.9" y2="485.3" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#02182B" stop-opacity="0.62"/>
-      <stop offset="100%" stop-color="#082F49" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="lUp" x1="72%" y1="58%" x2="38%" y2="34%" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4338CA"/>
-      <stop offset="100%" stop-color="#3B82F6"/>
-    </linearGradient>
-    <linearGradient id="lBot" x1="784" y1="574" x2="414" y2="774" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A78BFA"/>
-      <stop offset="52%" stop-color="#818CF8"/>
-      <stop offset="100%" stop-color="#60A5FA"/>
-    </linearGradient>
-    <linearGradient id="lFold" x1="686.4" y1="572" x2="668.1" y2="538.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0.66"/>
-      <stop offset="100%" stop-color="#312E81" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="spark" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="bg" x1="16%" y1="6%" x2="84%" y2="96%">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#E0F2FE"/>
-      <stop offset="100%" stop-color="#7DD3FC"/>
+      <stop offset="55%" stop-color="#F4F7FC"/>
+      <stop offset="100%" stop-color="#E4ECF8"/>
     </linearGradient>
-    <mask id="mU">
-      <rect width="1024" height="1024" fill="black"/>
-      <path d="M 578 274 L 318 416 Q 268 442 318 468 L 502 574" fill="none" stroke="white" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
-    </mask>
-    <mask id="mL">
-      <rect width="1024" height="1024" fill="black"/>
-      <path d="M 446 750 L 706 608 Q 756 582 706 556 L 522 450" fill="none" stroke="white" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
-    </mask>
+    <linearGradient id="rim" x1="10%" y1="4%" x2="90%" y2="96%">
+      <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="botSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B66F5"/>
+      <stop offset="50%" stop-color="#2243D4"/>
+      <stop offset="100%" stop-color="#4A74FF"/>
+    </linearGradient>
+    <linearGradient id="botTop" x1="14%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#608CFF"/>
+      <stop offset="100%" stop-color="#2A50E6"/>
+    </linearGradient>
+    <linearGradient id="midSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#DCE8FB"/>
+      <stop offset="50%" stop-color="#BDCEF0"/>
+      <stop offset="100%" stop-color="#E2ECFB"/>
+    </linearGradient>
+    <linearGradient id="midTop" x1="16%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E4EEFD"/>
+    </linearGradient>
+    <linearGradient id="topSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#1982F2"/>
+      <stop offset="100%" stop-color="#5FD7FF"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="18%" y1="6%" x2="84%" y2="92%">
+      <stop offset="0%" stop-color="#8BE6FF"/>
+      <stop offset="46%" stop-color="#45C8FF"/>
+      <stop offset="100%" stop-color="#2787FC"/>
+    </linearGradient>
   </defs>
   <rect x="20" y="20" width="984" height="984" rx="224" fill="url(#bg)"/>
-  <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
-    <g mask="url(#mU)">
-      <rect x="180" y="180" width="500" height="500" fill="url(#uLow)"/>
-      <polygon points="179.7,538.3 653.6,279.4 673.7,316.3 199.8,575.2" fill="url(#uFold)"/>
-      <polygon points="179.7,538.3 653.6,279.4 570,120 120,380" fill="url(#uTop)"/>
-    </g>
-    <g mask="url(#mL)">
-      <rect x="344" y="344" width="500" height="500" fill="url(#lUp)"/>
-      <polygon points="844.3,485.7 370.4,744.6 350.3,707.7 824.2,448.8" fill="url(#lFold)"/>
-      <polygon points="844.3,485.7 370.4,744.6 454,904 904,644" fill="url(#lBot)"/>
-    </g>
-    <g transform="translate(716, 326)">
-      <path d="M 0 -86 C 6 -24 24 -6 86 0 C 24 6 6 24 0 86 C -6 24 -24 6 -86 0 C -24 -6 -6 -24 0 -86 Z" fill="url(#spark)"/>
-      <path d="M 0 -46 C 3 -13 13 -3 46 0 C 13 3 3 13 0 46 C -3 13 -13 3 -46 0 C -13 -3 -3 -13 0 -46 Z" fill="#FFFFFF"/>
-    </g>
+  <g transform="translate(512 512) scale(1.06) translate(-512 -512)">
+    <!-- Soft shadow base -->
+    <path d="M 556,506 L 734,612 Q 778,638 734,664 L 556,770 Q 512,796 468,770 L 290,664 Q 246,638 290,612 L 468,506 Q 512,480 556,506 Z" transform="translate(0, 68)" fill="#3B82F6" opacity="0.16"/>
+    <!-- Tier 3 (Bottom): Mist Indigo -->
+    <path d="M 268,610 L 268,666 Q 268,680 290,693 L 468,799 Q 512,825 556,799 L 734,693 Q 756,680 756,666 L 756,610 Z" fill="url(#botSide)"/>
+    <path d="M 556,478 L 734,584 Q 778,610 734,636 L 556,742 Q 512,768 468,742 L 290,636 Q 246,610 290,584 L 468,478 Q 512,452 556,478 Z" fill="url(#botTop)"/>
+    <!-- Tier 2 (Middle): Frosted White -->
+    <path d="M 268,484 L 268,540 Q 268,554 290,567 L 468,673 Q 512,699 556,673 L 734,567 Q 756,554 756,540 L 756,484 Z" fill="url(#midSide)"/>
+    <path d="M 556,352 L 734,458 Q 778,484 734,510 L 556,616 Q 512,642 468,616 L 290,510 Q 246,484 290,458 L 468,352 Q 512,326 556,352 Z" fill="url(#midTop)" stroke="#D4E2F8" stroke-width="5"/>
+    <!-- Tier 1 (Top): Sky-Cyan Glass -->
+    <path d="M 268,358 L 268,414 Q 268,428 290,441 L 468,547 Q 512,573 556,547 L 734,441 Q 756,428 756,414 L 756,358 Z" fill="url(#topSide)"/>
+    <path d="M 556,226 L 734,332 Q 778,358 734,384 L 556,490 Q 512,516 468,490 L 290,384 Q 246,358 290,332 L 468,226 Q 512,200 556,226 Z" fill="url(#topFace)"/>
+    <path d="M 294,386 L 468,490 Q 512,516 556,490 L 730,386" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.65"/>
   </g>
-  <rect x="24" y="24" width="976" height="976" rx="220" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="none" stroke="url(#rim)" stroke-width="11"/>
 </svg>

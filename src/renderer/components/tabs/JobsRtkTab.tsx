@@ -26,18 +26,18 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
   const { jobs, rtkStats } = state;
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="space-y-6 text-[12px]">
       {/* 1. Async Background Jobs */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader
           title={t('studio.jobs.activeJobs')}
-          icon={<Terminal className="w-3.5 h-3.5 text-sc-accent-text" />}
+          icon={<Terminal className="w-3.5 h-3.5" />}
           count={jobs.length > 0 ? jobs.length : undefined}
           action={
             <button
               type="button"
               onClick={async () => onStateChange(await api.refreshJobs())}
-              className="p-1.5 rounded-lg sc-btn-ghost"
+              className="p-1 rounded-[6px] sc-btn-ghost"
               title={t('common.refresh')}
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -46,45 +46,42 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
         />
 
         {jobs.length === 0 ? (
-          <div className="px-3.5 py-4 rounded-[12px] bg-sc-inset border border-sc-border text-sc-muted text-[11.5px] text-center">
+          <div className="px-4 py-5 rounded-[10px] border border-dashed border-sc-border text-sc-muted text-[11.5px] text-center">
             {t('studio.jobs.noJobs')}
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
             {jobs.map(job => (
               <div
                 key={job.jobId}
-                className={`sc-card p-3 space-y-2 ${
-                  job.highLoadAlert ? 'border-sc-amber-border bg-sc-amber-soft' : ''
-                }`}
+                className={`p-3 space-y-2 ${job.highLoadAlert ? 'bg-sc-amber-soft/50' : ''}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-semibold text-sc-text truncate">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+                          job.status === 'running'
+                            ? 'bg-[var(--accent)] animate-pulse'
+                            : job.status === 'completed'
+                              ? 'bg-[var(--emerald-solid)]'
+                              : 'bg-[var(--rose-solid)]'
+                        }`}
+                      />
+                      <span className="font-mono font-medium text-sc-text truncate">
                         {job.jobId}
                       </span>
-                      <span
-                        className={`px-1.5 py-[1px] rounded-md text-[10px] font-medium ${
-                          job.status === 'running'
-                            ? 'bg-sc-accent-soft text-sc-accent-text'
-                            : job.status === 'completed'
-                              ? 'bg-sc-emerald-soft text-sc-emerald'
-                              : 'bg-sc-rose-soft text-sc-rose'
-                        }`}
-                      >
-                        {job.status}
-                      </span>
+                      <span className="text-[10.5px] text-sc-muted shrink-0">{job.status}</span>
                     </div>
                     {job.command && (
-                      <div className="text-[10.5px] font-mono text-sc-muted truncate">
+                      <div className="pl-3.5 text-[11px] font-mono text-sc-muted truncate">
                         $ {job.command}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10.5px] font-mono text-sc-muted tabular-nums">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-sc-muted tabular-nums">
                       {formatDuration(job.elapsedMs)}
                     </span>
                     {job.status === 'running' && (
@@ -94,7 +91,7 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
                           const res = await api.stopJob(job.jobId);
                           onStateChange(res.state);
                         }}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--rose-solid)] hover:brightness-110 text-white text-[10.5px] font-medium"
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-sc-rose-soft border border-sc-rose-border text-sc-rose hover:brightness-110 text-[11px] font-medium"
                       >
                         <Square className="w-2.5 h-2.5" />
                         <span>{t('studio.jobs.stopJob')}</span>
@@ -104,14 +101,14 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
                 </div>
 
                 {job.highLoadAlert && (
-                  <div className="flex items-center gap-1.5 text-[10.5px] text-sc-amber">
+                  <div className="flex items-center gap-1.5 text-[11px] text-sc-amber">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>{t('studio.jobs.highLoadWarning')}</span>
                   </div>
                 )}
 
                 {job.stdoutTail && (
-                  <pre className="p-2 sc-inset text-[10px] font-mono text-sc-secondary max-h-24 overflow-auto whitespace-pre-wrap">
+                  <pre className="p-2.5 sc-inset text-[10.5px] font-mono text-sc-secondary max-h-24 overflow-auto whitespace-pre-wrap leading-relaxed">
                     {job.stdoutTail.slice(-400)}
                   </pre>
                 )}
@@ -130,7 +127,7 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
             <button
               type="button"
               onClick={async () => onStateChange(await api.refreshRtkStats())}
-              className="p-1.5 rounded-lg sc-btn-ghost"
+              className="p-1 rounded-[6px] sc-btn-ghost"
               title={t('common.refresh')}
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -138,50 +135,59 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
           }
         />
 
-        {/* Hero KPI strip */}
-        <div className="sc-card p-3 space-y-3">
-          <div className="flex items-end justify-between gap-2">
+        {/* Hero telemetry card */}
+        <div className="sc-card p-3.5 space-y-3.5">
+          <div className="flex items-baseline justify-between gap-2">
             <div>
-              <div className="text-[10.5px] text-sc-muted">{t('studio.rtk.avgRate')}</div>
-              <div className="text-[22px] font-bold tracking-tight text-sc-emerald tabular-nums leading-none mt-1">
-                {rtkStats.avgSavingsPct.toFixed(1)}%
+              <div className="text-[11px] text-sc-muted">{t('studio.rtk.avgRate')}</div>
+              <div className="text-[24px] font-semibold tracking-[-0.02em] text-sc-text tabular-nums leading-none mt-1.5">
+                {rtkStats.avgSavingsPct.toFixed(1)}
+                <span className="text-[14px] font-medium text-sc-emerald ml-0.5">%</span>
               </div>
             </div>
-            <div className="text-right">
-              <div className="text-[10.5px] text-sc-muted">{t('studio.rtk.savedTokens')}</div>
-              <div className="text-[15px] font-semibold text-sc-text tabular-nums leading-tight mt-0.5">
-                {rtkStats.totalSavedTokens.toLocaleString()}
-              </div>
-            </div>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sc-emerald-soft text-sc-emerald text-[10.5px] font-medium">
+              <Zap className="w-3 h-3" />
+              RTK
+            </span>
           </div>
 
-          <div className="h-1.5 rounded-full bg-sc-inset overflow-hidden">
+          <div className="h-[5px] rounded-full bg-sc-active overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[var(--emerald-solid)] to-[var(--accent)] transition-all duration-300"
-              style={{ width: `${Math.min(100, Math.max(rtkStats.totalCommands > 0 ? 4 : 0, rtkStats.avgSavingsPct))}%` }}
+              className="h-full rounded-full bg-[var(--emerald-solid)] transition-all duration-300"
+              style={{
+                width: `${Math.min(100, Math.max(rtkStats.totalCommands > 0 ? 4 : 0, rtkStats.avgSavingsPct))}%`,
+              }}
             />
           </div>
 
-          <div className="flex items-center justify-between pt-1 border-t border-sc-border text-[11px]">
-            <span className="text-sc-muted">{t('studio.rtk.totalCommands')}</span>
-            <span className="font-mono font-semibold text-sc-text tabular-nums">
-              {rtkStats.totalCommands.toLocaleString()}
-            </span>
+          <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-sc-border">
+            <div>
+              <div className="text-[10.5px] text-sc-muted">{t('studio.rtk.savedTokens')}</div>
+              <div className="text-[14px] font-semibold font-mono text-sc-text tabular-nums mt-0.5">
+                {rtkStats.totalSavedTokens.toLocaleString()}
+              </div>
+            </div>
+            <div className="border-l border-sc-border pl-3">
+              <div className="text-[10.5px] text-sc-muted">{t('studio.rtk.totalCommands')}</div>
+              <div className="text-[14px] font-semibold font-mono text-sc-text tabular-nums mt-0.5">
+                {rtkStats.totalCommands.toLocaleString()}
+              </div>
+            </div>
           </div>
         </div>
 
         {rtkStats.totalCommands === 0 ? (
-          <div className="px-3.5 py-3.5 rounded-[12px] bg-sc-inset border border-sc-border text-sc-muted text-[11px] leading-relaxed">
+          <div className="px-3.5 py-4 rounded-[10px] border border-dashed border-sc-border text-sc-muted text-[11.5px] leading-relaxed">
             {t('studio.rtk.noData')}
           </div>
         ) : (
           <>
             {rtkStats.topCommands.length > 0 && (
-              <div className="sc-card p-3 space-y-2.5">
-                <div className="text-[10.5px] font-semibold text-sc-muted tracking-wide">
+              <div className="sc-card p-3.5 space-y-3">
+                <div className="text-[11px] font-medium text-sc-muted">
                   {t('studio.rtk.topCommands')}
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {rtkStats.topCommands.slice(0, 6).map(item => (
                     <div key={item.command} className="space-y-1">
                       <div className="flex items-center justify-between text-[11px] gap-2">
@@ -190,9 +196,9 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
                           -{item.savedTokens.toLocaleString()} ({item.avgSavingsPct.toFixed(0)}%)
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-sc-inset overflow-hidden">
+                      <div className="h-[4px] rounded-full bg-sc-active overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[var(--emerald-solid)] opacity-85"
+                          className="h-full rounded-full bg-[var(--emerald-solid)] opacity-80"
                           style={{ width: `${Math.min(100, Math.max(5, item.avgSavingsPct))}%` }}
                         />
                       </div>
@@ -204,14 +210,14 @@ export const JobsRtkTab: React.FC<JobsRtkTabProps> = ({ state, onStateChange }) 
 
             {rtkStats.recentCommands.length > 0 && (
               <div className="sc-card overflow-hidden">
-                <div className="px-3 py-2 border-b border-sc-border text-[10.5px] font-semibold text-sc-muted tracking-wide">
+                <div className="px-3.5 py-2 border-b border-sc-border text-[11px] font-medium text-sc-muted">
                   {t('studio.rtk.recentRuns')}
                 </div>
-                <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border-subtle)]">
-                  {rtkStats.recentCommands.slice(0, 10).map((cmd, idx) => (
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {rtkStats.recentCommands.slice(0, 8).map((cmd, idx) => (
                     <div
                       key={`${cmd.timestamp}-${idx}`}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-[10.5px]"
+                      className="flex items-center justify-between gap-2 px-3.5 py-2 text-[11px]"
                     >
                       <span className="font-mono text-sc-secondary truncate">{cmd.rtkCmd}</span>
                       <span className="text-sc-emerald font-mono tabular-nums shrink-0">

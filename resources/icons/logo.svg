@@ -1,146 +1,121 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bgGrad" x1="14%" y1="6%" x2="86%" y2="94%">
-      <stop offset="0%" stop-color="#172444"/>
-      <stop offset="46%" stop-color="#0C1327"/>
-      <stop offset="100%" stop-color="#060A15"/>
+    <!-- Bright Pearl-Alabaster Ceramic Base -->
+    <linearGradient id="bgGrad" x1="16%" y1="6%" x2="84%" y2="96%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#F6F8FC"/>
+      <stop offset="100%" stop-color="#E7EEF9"/>
     </linearGradient>
 
-    <radialGradient id="topAmbient" cx="36%" cy="12%" r="68%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
-      <stop offset="50%" stop-color="#1E3A8A" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#060A15" stop-opacity="0"/>
+    <radialGradient id="centerAura" cx="50%" cy="54%" r="46%">
+      <stop offset="0%" stop-color="#DBEAFE" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#EFF6FF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
 
-    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.46"/>
-      <stop offset="38%" stop-color="#38BDF8" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.28"/>
+    <linearGradient id="rimGrad" x1="12%" y1="4%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="45%" stop-color="#CBD5E1" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.48"/>
     </linearGradient>
 
-    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowIndigo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.58"/>
-      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
-    </radialGradient>
-
-    <linearGradient id="upperLowerArm" x1="28%" y1="42%" x2="62%" y2="66%" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0284C7"/>
-      <stop offset="100%" stop-color="#2563EB"/>
+    <!-- Bottom Layer: Mist Indigo Sapphire Glass -->
+    <linearGradient id="botSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B66F5"/>
+      <stop offset="48%" stop-color="#274AE0"/>
+      <stop offset="52%" stop-color="#2342CE"/>
+      <stop offset="100%" stop-color="#4A74FF"/>
     </linearGradient>
-    <linearGradient id="upperTopArm" x1="260" y1="450" x2="600" y2="260" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22D3EE"/>
-      <stop offset="52%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#5EEAD4"/>
-    </linearGradient>
-    <linearGradient id="upperFoldShadow" x1="337.6" y1="452.0" x2="355.9" y2="485.3" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#02182B" stop-opacity="0.64"/>
-      <stop offset="55%" stop-color="#082F49" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#082F49" stop-opacity="0"/>
+    <linearGradient id="botTop" x1="16%" y1="10%" x2="84%" y2="90%">
+      <stop offset="0%" stop-color="#608CFF"/>
+      <stop offset="48%" stop-color="#3B66F5"/>
+      <stop offset="100%" stop-color="#284CE0"/>
     </linearGradient>
 
-    <linearGradient id="lowerUpperArm" x1="72%" y1="58%" x2="38%" y2="34%" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4338CA"/>
-      <stop offset="100%" stop-color="#3B82F6"/>
+    <!-- Middle Layer: Frosted Liquid White Glass -->
+    <linearGradient id="midSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E2ECFB"/>
+      <stop offset="48%" stop-color="#CBD9F1"/>
+      <stop offset="52%" stop-color="#C2D2EE"/>
+      <stop offset="100%" stop-color="#E6EFFC"/>
     </linearGradient>
-    <linearGradient id="lowerBottomArm" x1="760" y1="574" x2="420" y2="764" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A78BFA"/>
-      <stop offset="52%" stop-color="#818CF8"/>
-      <stop offset="100%" stop-color="#60A5FA"/>
-    </linearGradient>
-    <linearGradient id="lowerFoldShadow" x1="686.4" y1="572.0" x2="668.1" y2="538.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0.68"/>
-      <stop offset="55%" stop-color="#312E81" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#312E81" stop-opacity="0"/>
+    <linearGradient id="midTop" x1="16%" y1="8%" x2="86%" y2="92%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#F7FAFF"/>
+      <stop offset="100%" stop-color="#E5EFFD"/>
     </linearGradient>
 
-    <linearGradient id="specCyan" x1="578" y1="274" x2="290" y2="442" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.05"/>
-      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.52"/>
-      <stop offset="85%" stop-color="#ECFEFF" stop-opacity="0.35"/>
+    <!-- Top Layer: Crystal Sky-Cyan Glass -->
+    <linearGradient id="topSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="48%" stop-color="#1E90FF"/>
+      <stop offset="52%" stop-color="#1A82F2"/>
+      <stop offset="100%" stop-color="#5DD5FF"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="18%" y1="8%" x2="84%" y2="92%">
+      <stop offset="0%" stop-color="#8BE6FF"/>
+      <stop offset="42%" stop-color="#49CBFF"/>
+      <stop offset="100%" stop-color="#2B8DFF"/>
+    </linearGradient>
+
+    <linearGradient id="glassSpec" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="specViolet" x1="446" y1="750" x2="734" y2="582" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E0E7FF" stop-opacity="0.04"/>
-      <stop offset="40%" stop-color="#E0E7FF" stop-opacity="0.36"/>
-      <stop offset="88%" stop-color="#C7D2FE" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#E0E7FF" stop-opacity="0"/>
-    </linearGradient>
 
-    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="52%" stop-color="#E0F2FE"/>
-      <stop offset="100%" stop-color="#7DD3FC"/>
+    <linearGradient id="frontEdgeGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.28"/>
     </linearGradient>
-
-    <mask id="maskUpper">
-      <rect width="1024" height="1024" fill="black"/>
-      <path d="M 578 274 L 318 416 Q 268 442 318 468 L 502 574" fill="none" stroke="white" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
-    </mask>
-    <mask id="maskLower">
-      <rect width="1024" height="1024" fill="black"/>
-      <path d="M 446 750 L 706 608 Q 756 582 706 556 L 522 450" fill="none" stroke="white" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
-    </mask>
 
     <clipPath id="sqClip">
       <path d="M 656.99,32.00 C 731.02,32.00 828.73,33.64 868.68,52.44 A 214.75,214.75 0 0 1 971.56,155.32 C 990.36,195.27 992.00,292.98 992.00,367.01 L 992.00,656.99 C 992.00,731.02 990.36,828.73 971.56,868.68 A 214.75,214.75 0 0 1 868.68,971.56 C 828.73,990.36 731.02,992.00 656.99,992.00 L 367.01,992.00 C 292.98,992.00 195.27,990.36 155.32,971.56 A 214.75,214.75 0 0 1 52.44,868.68 C 33.64,828.73 32.00,731.02 32.00,656.99 L 32.00,367.01 C 32.00,292.98 33.64,195.27 52.44,155.32 A 214.75,214.75 0 0 1 155.32,52.44 C 195.27,33.64 292.98,32.00 367.01,32.00 Z"/>
     </clipPath>
 
-    
-
-    <filter id="symbolShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#020617" flood-opacity="0.62"/>
+    <filter id="causticShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="28"/>
     </filter>
-
-    <filter id="softSpec" x="-15%" y="-15%" width="130%" height="130%">
-      <feGaussianBlur stdDeviation="2.2"/>
-    </filter>
-
-    <filter id="sparkGlow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="14" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+    <filter id="tierShadow" x="-18%" y="-18%" width="136%" height="148%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#2563EB" flood-opacity="0.22"/>
     </filter>
   </defs>
 
+  <!-- Pearl Ceramic Squircle Base -->
   <path d="M 656.99,32.00 C 731.02,32.00 828.73,33.64 868.68,52.44 A 214.75,214.75 0 0 1 971.56,155.32 C 990.36,195.27 992.00,292.98 992.00,367.01 L 992.00,656.99 C 992.00,731.02 990.36,828.73 971.56,868.68 A 214.75,214.75 0 0 1 868.68,971.56 C 828.73,990.36 731.02,992.00 656.99,992.00 L 367.01,992.00 C 292.98,992.00 195.27,990.36 155.32,971.56 A 214.75,214.75 0 0 1 52.44,868.68 C 33.64,828.73 32.00,731.02 32.00,656.99 L 32.00,367.01 C 32.00,292.98 33.64,195.27 52.44,155.32 A 214.75,214.75 0 0 1 155.32,52.44 C 195.27,33.64 292.98,32.00 367.01,32.00 Z" fill="url(#bgGrad)"/>
 
   <g clip-path="url(#sqClip)">
-    <rect x="32" y="32" width="960" height="960" fill="url(#topAmbient)"/>
+    <rect x="32" y="32" width="960" height="960" fill="url(#centerAura)"/>
 
-    <g transform="translate(512 512) scale(1.1650) translate(-512 -512)">
-      <ellipse cx="400" cy="400" rx="300" ry="240" fill="url(#glowCyan)" opacity="0.36"/>
-      <ellipse cx="624" cy="624" rx="300" ry="240" fill="url(#glowIndigo)" opacity="0.42"/>
+    <!-- Soft Blue Caustic Floor Shadow -->
+    <path d="M 556,518 L 734,624 Q 778,650 734,676 L 556,782 Q 512,808 468,782 L 290,676 Q 246,650 290,624 L 468,518 Q 512,492 556,518 Z"
+          transform="translate(24, 62)" fill="#3B82F6" opacity="0.26" filter="url(#causticShadow)"/>
 
-      <g filter="url(#symbolShadow)">
-        <g mask="url(#maskUpper)">
-          <rect x="200" y="200" width="460" height="460" fill="url(#upperLowerArm)"/>
-          <polygon points="179.7,538.3 653.6,279.4 673.7,316.3 199.8,575.2" fill="url(#upperFoldShadow)"/>
-          <polygon points="179.7,538.3 653.6,279.4 570,120 120,380" fill="url(#upperTopArm)"/>
-          <path d="M 572 277 L 318 416" fill="none" stroke="url(#specCyan)" stroke-width="7" stroke-linecap="round" filter="url(#softSpec)" transform="translate(-14, -25)"/>
-        </g>
+    <!-- TIER 3 (Bottom): Mist Indigo Sapphire Glass Plate -->
+    <g filter="url(#tierShadow)">
+      <path d="M 268,610 L 268,662 Q 268,675 290,688 L 468,794 Q 512,820 556,794 L 734,688 Q 756,675 756,662 L 756,610 Z" fill="url(#botSide)"/>
+      <path d="M 556,478 L 734,584 Q 778,610 734,636 L 556,742 Q 512,768 468,742 L 290,636 Q 246,610 290,584 L 468,478 Q 512,452 556,478 Z" fill="url(#botTop)"/>
+      <path d="M 290,636 L 468,742 Q 512,768 556,742 L 734,636" fill="none" stroke="url(#frontEdgeGlow)" stroke-width="5" stroke-linecap="round"/>
+    </g>
 
-        <g mask="url(#maskLower)">
-          <rect x="364" y="364" width="460" height="460" fill="url(#lowerUpperArm)"/>
-          <polygon points="844.3,485.7 370.4,744.6 350.3,707.7 824.2,448.8" fill="url(#lowerFoldShadow)"/>
-          <polygon points="844.3,485.7 370.4,744.6 454.0,904.0 904.0,644.0" fill="url(#lowerBottomArm)"/>
-          <path d="M 452 747 L 706 608" fill="none" stroke="url(#specViolet)" stroke-width="6" stroke-linecap="round" filter="url(#softSpec)" transform="translate(14, 25)"/>
-        </g>
-      </g>
+    <!-- TIER 2 (Middle): Frosted White Liquid Glass Plate -->
+    <g filter="url(#tierShadow)">
+      <path d="M 268,486 L 268,538 Q 268,551 290,564 L 468,670 Q 512,696 556,670 L 734,564 Q 756,551 756,538 L 756,486 Z" fill="url(#midSide)"/>
+      <path d="M 556,354 L 734,460 Q 778,486 734,512 L 556,618 Q 512,644 468,618 L 290,512 Q 246,486 290,460 L 468,354 Q 512,328 556,354 Z" fill="url(#midTop)" stroke="#DCE7F8" stroke-width="3"/>
+      <path d="M 290,512 L 468,618 Q 512,644 556,618 L 734,512" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" opacity="0.95"/>
+    </g>
 
-      <g transform="translate(716, 326)" filter="url(#sparkGlow)">
-        <path d="M 0 -80 C 5 -22 22 -5 80 0 C 22 5 5 22 0 80 C -5 22 -22 5 -80 0 C -22 -5 -5 -22 0 -80 Z"
-              fill="url(#sparkGrad)"/>
-        <path d="M 0 -44 C 2 -12 12 -2 44 0 C 12 2 2 12 0 44 C -2 12 -12 2 -44 0 C -12 -2 -2 -12 0 -44 Z"
-              fill="#FFFFFF"/>
-      </g>
+    <!-- TIER 1 (Top): Luminous Sky-Cyan Optical Glass Plate -->
+    <g filter="url(#tierShadow)">
+      <path d="M 268,362 L 268,414 Q 268,427 290,440 L 468,546 Q 512,572 556,546 L 734,440 Q 756,427 756,414 L 756,362 Z" fill="url(#topSide)"/>
+      <path d="M 556,230 L 734,336 Q 778,362 734,388 L 556,494 Q 512,520 468,494 L 290,388 Q 246,362 290,336 L 468,230 Q 512,204 556,230 Z" fill="url(#topFace)"/>
+      <!-- Soft studio specular sheen across top plate -->
+      <path d="M 556,230 L 734,336 Q 778,362 734,388 L 556,494 Q 512,520 468,494 L 290,388 Q 246,362 290,336 L 468,230 Q 512,204 556,230 Z" fill="url(#glassSpec)" opacity="0.65"/>
+      <path d="M 290,388 L 468,494 Q 512,520 556,494 L 734,388" fill="none" stroke="url(#frontEdgeGlow)" stroke-width="5.5" stroke-linecap="round"/>
     </g>
   </g>
 
-  <path d="M 658.11,34.00 C 731.45,34.00 828.25,35.62 867.83,54.25 A 212.75,212.75 0 0 1 969.75,156.17 C 988.38,195.75 990.00,292.55 990.00,365.89 L 990.00,658.11 C 990.00,731.45 988.38,828.25 969.75,867.83 A 212.75,212.75 0 0 1 867.83,969.75 C 828.25,988.38 731.45,990.00 658.11,990.00 L 365.89,990.00 C 292.55,990.00 195.75,988.38 156.17,969.75 A 212.75,212.75 0 0 1 54.25,867.83 C 35.62,828.25 34.00,731.45 34.00,658.11 L 34.00,365.89 C 34.00,292.55 35.62,195.75 54.25,156.17 A 212.75,212.75 0 0 1 156.17,54.25 C 195.75,35.62 292.55,34.00 365.89,34.00 Z" fill="none" stroke="url(#rimGrad)" stroke-width="4"/>
+  <!-- Crisp Porcelain Outer Rim Definition -->
+  <path d="M 658.11,34.00 C 731.45,34.00 828.25,35.62 867.83,54.25 A 212.75,212.75 0 0 1 969.75,156.17 C 988.38,195.75 990.00,292.55 990.00,365.89 L 990.00,658.11 C 990.00,731.45 988.38,828.25 969.75,867.83 A 212.75,212.75 0 0 1 867.83,969.75 C 828.25,988.38 731.45,990.00 658.11,990.00 L 365.89,990.00 C 292.55,990.00 195.75,988.38 156.17,969.75 A 212.75,212.75 0 0 1 54.25,867.83 C 35.62,828.25 34.00,731.45 34.00,658.11 L 34.00,365.89 C 34.00,292.55 35.62,195.75 54.25,156.17 A 212.75,212.75 0 0 1 156.17,54.25 C 195.75,35.62 292.55,34.00 365.89,34.00 Z" fill="none" stroke="url(#rimGrad)" stroke-width="8"/>
 </svg>

@@ -317,6 +317,7 @@ export interface MuseAccountPatchInput {
 export interface ShellStateSnapshot {
   appVersion: string;
   osVersion?: string;
+  windowFullScreen?: boolean;
   config: StudioPersistedConfig;
   runtime: RuntimeStatusDto;
   tabs: ChatTabStateDto[];

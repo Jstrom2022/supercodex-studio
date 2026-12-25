@@ -1,11 +1,11 @@
 // Copyright (c) 2026 SuperCodex Studio Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { useI18n, type MigrationReport, type ShellStateSnapshot } from '@shared';
 import { getShellApi } from '../shell-api';
-import { SwitchRow } from './ui';
+import { ModalShell, SwitchRow } from './ui';
 
 interface MigrationModalProps {
   state: ShellStateSnapshot;
@@ -24,14 +24,6 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
   const [disableLegacy, setDisableLegacy] = useState(true);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<MigrationReport | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const detection = state.legacyDetection;
 
@@ -54,111 +46,117 @@ export const MigrationModal: React.FC<MigrationModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-backdrop)] backdrop-blur-md p-4"
-      onClick={onClose}
+    <ModalShell
+      onClose={onClose}
+      maxWidthClass="max-w-[520px]"
+      testId="migration-modal"
     >
-      <div
-        className="w-full max-w-lg sc-modal overflow-hidden"
-        data-testid="migration-modal"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-sc-border">
-          <div className="flex items-center gap-2.5 text-sc-amber">
-            <div className="w-7 h-7 rounded-lg bg-sc-amber-soft border border-sc-amber-border flex items-center justify-center">
-              <Sparkles className="w-3.5 h-3.5" />
-            </div>
-            <h2 className="text-[13.5px] font-semibold text-sc-text">
-              {t('studio.migration.bannerTitle')}
-            </h2>
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 h-[52px] border-b border-sc-border">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-[8px] bg-sc-amber-soft border border-sc-amber-border flex items-center justify-center text-sc-amber">
+            <Sparkles className="w-3.5 h-3.5" />
           </div>
+          <h2 className="text-[13.5px] font-semibold text-sc-text">
+            {t('studio.migration.bannerTitle')}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 flex items-center justify-center rounded-[7px] sc-btn-ghost"
+          aria-label={t('common.close')}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="p-5 space-y-4 text-[12px] text-sc-secondary">
+        <p className="leading-relaxed">{t('studio.migration.bannerDesc')}</p>
+
+        {detection && detection.items.length > 0 && (
+          <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)] max-h-40 overflow-y-auto">
+            {detection.items.map(item => (
+              <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[11.5px]">
+                <span className="font-medium text-sc-text truncate">{item.label}</span>
+                <span className="text-sc-muted font-mono text-[10.5px] truncate max-w-[200px]">
+                  {item.pathOrName}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!report ? (
+          <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
+            <SwitchRow
+              label={t('studio.migration.importToggle', {
+                projects: detection?.discoveredProjects.length ?? 0,
+                mcps: detection?.discoveredMcpCount ?? 0,
+              })}
+              checked={importConfig}
+              onChange={setImportConfig}
+              className="px-3.5 py-2.5"
+            />
+            <SwitchRow
+              label={t('studio.migration.disableToggle')}
+              checked={disableLegacy}
+              tone="amber"
+              onChange={setDisableLegacy}
+              className="px-3.5 py-2.5"
+            />
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-[10px] bg-sc-emerald-soft border border-sc-emerald-border space-y-1.5 text-sc-text">
+            <div className="flex items-center gap-1.5 text-sc-emerald font-semibold">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{t('studio.migration.completeTitle')}</span>
+            </div>
+            <div className="text-[11.5px] text-sc-secondary">
+              {t('studio.migration.completeSummary', {
+                projects: report.importedProjects,
+                upstreams: report.importedUpstreams,
+                services: report.disabledServices.length,
+              })}
+            </div>
+            {report.errors.length > 0 && (
+              <div className="text-sc-amber text-[11px] pt-1">
+                {report.errors.join('; ')}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-3 border-t border-sc-border">
           <button
             type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg sc-btn-ghost"
-            aria-label={t('common.close')}
+            onClick={() => void handleDismiss()}
+            className="text-[11.5px] text-sc-muted hover:text-sc-text transition-colors"
           >
-            <X className="w-4 h-4" />
+            {t('common.dismiss')}
           </button>
-        </div>
-
-        <div className="p-5 space-y-4 text-xs text-sc-secondary">
-          <p className="leading-relaxed">{t('studio.migration.bannerDesc')}</p>
-
-          {detection && detection.items.length > 0 && (
-            <div className="p-3 sc-inset space-y-1.5 max-h-40 overflow-y-auto">
-              {detection.items.map(item => (
-                <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="font-medium text-sc-text truncate">{item.label}</span>
-                  <span className="text-sc-muted font-mono text-[10px] truncate max-w-[190px]">
-                    {item.pathOrName}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!report ? (
-            <div className="sc-card overflow-hidden divide-y divide-[var(--border-subtle)]">
-              <SwitchRow
-                label={`Import ${detection?.discoveredProjects.length ?? 0} project(s) and ${detection?.discoveredMcpCount ?? 0} external MCP server(s)`}
-                checked={importConfig}
-                onChange={setImportConfig}
-              />
-              <SwitchRow
-                label="Disable legacy background auto-start services to prevent port conflicts"
-                checked={disableLegacy}
-                tone="amber"
-                onChange={setDisableLegacy}
-              />
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-[12px] bg-sc-emerald-soft border border-sc-emerald-border space-y-1.5 text-sc-text">
-              <div className="flex items-center gap-1.5 text-sc-emerald font-semibold">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Migration Complete</span>
-              </div>
-              <div className="text-[11.5px] text-sc-secondary">
-                Imported projects: {report.importedProjects} · MCP upstreams: {report.importedUpstreams} · Disabled services: {report.disabledServices.length}
-              </div>
-              {report.errors.length > 0 && (
-                <div className="text-sc-amber text-[11px] pt-1">
-                  Warnings: {report.errors.join('; ')}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-3 border-t border-sc-border">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleDismiss()}
-              className="text-sc-muted hover:text-sc-text transition-colors"
+              onClick={onClose}
+              className="h-[32px] px-3.5 rounded-[8px] sc-btn-secondary text-[12px]"
             >
-              {t('common.dismiss')}
+              {t('common.close')}
             </button>
-            <div className="flex items-center gap-2">
+            {!report && (
               <button
                 type="button"
-                onClick={onClose}
-                className="px-3.5 py-1.5 rounded-[9px] sc-btn-secondary text-xs"
+                disabled={running}
+                onClick={() => void handleRun()}
+                className="h-[32px] px-4 rounded-[8px] sc-btn-primary text-[12px] font-semibold disabled:opacity-50"
               >
-                {t('common.close')}
+                {running ? t('studio.migration.running') : t('studio.migration.action')}
               </button>
-              {!report && (
-                <button
-                  type="button"
-                  disabled={running}
-                  onClick={() => void handleRun()}
-                  className="px-4 py-1.5 rounded-[9px] bg-[var(--amber-solid)] hover:brightness-110 text-white text-xs font-semibold disabled:opacity-50 transition-all"
-                >
-                  {running ? 'Migrating…' : t('studio.migration.action')}
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

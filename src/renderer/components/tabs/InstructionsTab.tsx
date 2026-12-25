@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import React, { useEffect, useState } from 'react';
-import { Copy, FileText, Save } from 'lucide-react';
+import { Check, Copy, FileText, Save } from 'lucide-react';
 import { generateInstructionsForPreferences, useI18n, type ShellStateSnapshot } from '@shared';
 import { getShellApi } from '../../shell-api';
 import { SectionHeader, SegmentedControl, Switch } from '../ui';
@@ -18,6 +18,7 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ state, onState
   const { prompt } = state.config;
   const [customDraft, setCustomDraft] = useState(prompt.customInstructions);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [copiedPreview, setCopiedPreview] = useState(false);
 
   useEffect(() => {
     setCustomDraft(prompt.customInstructions);
@@ -57,9 +58,9 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ state, onState
   };
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="space-y-6 text-[12px]">
       {/* 1. Default Prompt Mode */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader title={t('studio.instructions.modeTitle')} />
         <SegmentedControl
           value={prompt.mode}
@@ -72,7 +73,7 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ state, onState
       </section>
 
       {/* 2. Custom Additional Instructions */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <div className="sc-card p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -90,7 +91,7 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ state, onState
             <button
               type="button"
               onClick={() => void handleSaveCustom()}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-[8px] sc-btn-primary text-[11px] font-medium shrink-0"
+              className="flex items-center gap-1 h-[26px] px-2.5 rounded-[7px] sc-btn-primary text-[11px] font-semibold shrink-0"
             >
               <Save className="w-3 h-3" />
               <span>{t('common.save')}</span>
@@ -106,40 +107,45 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ state, onState
           />
 
           {savedNote && (
-            <p className="text-[11px] text-sc-emerald">{savedNote}</p>
+            <p className="text-[11px] text-sc-emerald animate-sc-fade-in">{savedNote}</p>
           )}
         </div>
       </section>
 
       {/* 3. Live Generated Prompt Preview */}
-      <section className="space-y-2">
+      <section className="space-y-2.5">
         <SectionHeader
           title={t('studio.instructions.previewTitle')}
           icon={<FileText className="w-3.5 h-3.5" />}
-          action={
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-mono text-sc-muted tabular-nums">
-                {t('studio.instructions.chars', { count: previewText.length.toLocaleString() })}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(previewText).catch(() => {});
-                  setSavedNote(t('studio.instructions.copiedNote'));
-                  setTimeout(() => setSavedNote(null), 2000);
-                }}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-md sc-btn-secondary text-[10.5px] font-medium"
-              >
-                <Copy className="w-3 h-3" />
-                <span>{t('common.copy')}</span>
-              </button>
-            </div>
-          }
         />
 
-        <pre className="p-3 sc-inset text-[10.5px] font-mono text-sc-secondary max-h-60 overflow-auto whitespace-pre-wrap select-text leading-relaxed">
-          {previewText}
-        </pre>
+        <div className="sc-card overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-sc-border bg-sc-inset">
+            <span className="text-[11px] font-mono text-sc-muted tabular-nums">
+              {t('studio.instructions.chars', { count: previewText.length.toLocaleString() })}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(previewText).catch(() => {});
+                setCopiedPreview(true);
+                setTimeout(() => setCopiedPreview(false), 1800);
+              }}
+              className="flex items-center gap-1 px-2 py-0.5 rounded-[6px] sc-btn-ghost text-[11px] font-medium"
+            >
+              {copiedPreview ? (
+                <Check className="w-3 h-3 text-sc-emerald" />
+              ) : (
+                <Copy className="w-3 h-3" />
+              )}
+              <span>{copiedPreview ? t('common.copied') : t('common.copy')}</span>
+            </button>
+          </div>
+
+          <pre className="p-3 text-[11px] font-mono text-sc-secondary max-h-72 overflow-auto whitespace-pre-wrap select-text leading-relaxed bg-sc-app/50">
+            {previewText}
+          </pre>
+        </div>
       </section>
     </div>
   );
